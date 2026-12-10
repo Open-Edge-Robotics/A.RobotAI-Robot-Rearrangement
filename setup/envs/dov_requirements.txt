@@ -1,0 +1,13 @@
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.9.1
+torchvision==0.24.1
+numpy==1.26.4
+open3d==0.20.0
+transformers==4.46.3
+timm
+torch-geometric
+numpy-quaternion
+pyzmq
+# Model repos (GroundingDINO, SAM 2, SAM 3, RAM, LightGlue, pytorch3d) are built
+# from source; see third_party/. CUDA extensions need the system compiler:
+#   CC=/usr/bin/gcc CXX=/usr/bin/g++ pip install --no-build-isolation --no-deps -e <repo>

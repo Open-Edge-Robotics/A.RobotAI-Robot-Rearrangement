@@ -1,0 +1,33 @@
+# DovSG perception (RoboStack Noetic generation 0.6: Python 3.11, numpy 1)
+# mamba env create -f setup/envs/dov.yml
+# pip install -r setup/envs/dov_requirements.txt
+name: dov
+channels:
+  - conda-forge
+  - robostack-noetic
+dependencies:
+  - python=3.11
+  - numpy<2
+  - ros-noetic-desktop
+  - ros-noetic-move-base-msgs
+  - ros-noetic-cv-bridge
+  - ros-noetic-tf2-geometry-msgs
+  - ros-noetic-actionlib
+  - ros-noetic-rosbag
+  - python-orocos-kdl
+  - compilers
+  - cmake
+  - pkg-config
+  - make
+  - ninja
+  - pybind11
+  - opencv
+  - scipy
+  - scikit-learn
+  - scikit-image
+  - pandas
+  - matplotlib
+  - faiss-cpu
+  - graphviz
+  - pyrealsense2=*=*cpu*
+  - pip

@@ -1,0 +1,49 @@
+# ROS 1 Noetic for the ROS packages (RoboStack, Python 3.12, numpy 2)
+# mamba env create -f setup/envs/ros_noetic.yml
+name: ros_noetic
+channels:
+  - conda-forge
+  - robostack-noetic
+dependencies:
+  - python=3.12
+  - ros-distro-mutex=0.7
+  - ros-noetic-desktop
+  - ros-noetic-navigation
+  - ros-noetic-slam-toolbox
+  - ros-noetic-pointcloud-to-laserscan
+  - ros-noetic-velodyne
+  - ros-noetic-robot-localization
+  - ros-noetic-teleop-twist-keyboard
+  - ros-noetic-ddynamic-reconfigure
+  - ros-noetic-tf2-geometry-msgs
+  - ros-noetic-cv-bridge
+  - ros-noetic-map-server
+  - ros-noetic-amcl
+  - ros-noetic-xacro
+  - ros-noetic-robot-state-publisher
+  - ros-noetic-nodelet
+  - ros-noetic-rosbag
+  - ros-noetic-image-transport
+  - ros-noetic-image-pipeline
+  - ros-noetic-diagnostic-updater
+  - ros-noetic-dynamic-reconfigure
+  - ros-noetic-realsense2-camera
+  - ros-noetic-realsense2-description
+  - python-orocos-kdl
+  - librealsense
+  - compilers
+  - cmake
+  - pkg-config
+  - make
+  - ninja
+  - catkin_tools
+  - rosdep
+  - empy=3.3.4        # 4.x breaks genmsg
+  - asio
+  - numpy
+  - scipy
+  - pyyaml
+  - py-opencv         # do not pip-install opencv into this env
+  - python-can
+  - pyzmq
+  - pip
