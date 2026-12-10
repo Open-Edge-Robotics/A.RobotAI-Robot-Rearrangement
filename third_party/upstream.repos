@@ -1,0 +1,31 @@
+# vcs import < third_party/upstream.repos
+repositories:
+  # Mobile base (catkin workspace src/)
+  ros/tracer_ros:
+    type: git
+    url: https://github.com/agilexrobotics/tracer_ros.git
+  ros/ugv_sdk:
+    type: git
+    url: https://github.com/agilexrobotics/ugv_sdk.git
+  # DovSG perception models
+  perception/third_party/GroundingDINO:
+    type: git
+    url: https://github.com/IDEA-Research/GroundingDINO.git
+  perception/third_party/segment-anything-2:
+    type: git
+    url: https://github.com/facebookresearch/sam2.git
+  perception/third_party/sam3:
+    type: git
+    url: https://github.com/facebookresearch/sam3.git
+  perception/third_party/recognize-anything:
+    type: git
+    url: https://github.com/xinyu1205/recognize-anything.git
+  perception/third_party/LightGlue:
+    type: git
+    url: https://github.com/cvg/LightGlue.git
+  perception/third_party/DROID-SLAM:
+    type: git
+    url: https://github.com/princeton-vl/DROID-SLAM.git
+  perception/third_party/pytorch3d:
+    type: git
+    url: https://github.com/facebookresearch/pytorch3d.git

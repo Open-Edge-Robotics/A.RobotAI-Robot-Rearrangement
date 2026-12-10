@@ -1,0 +1,46 @@
+diff --git a/src/async_port/async_can.cpp b/src/async_port/async_can.cpp
+index b04d012..f5c36f8 100644
+--- a/src/async_port/async_can.cpp
++++ b/src/async_port/async_can.cpp
+@@ -84,7 +84,11 @@ bool AsyncCAN::Open() {
+ void AsyncCAN::Close() {
+   io_context_.stop();
+   if (io_thread_.joinable()) io_thread_.join();
++#if ASIO_VERSION < 101200L
+   io_context_.reset();
++#else
++  io_context_.restart();
++#endif
+   
+   // release port fd
+   const int close_result = ::close(can_fd_);
+diff --git a/src/async_port/async_serial.cpp b/src/async_port/async_serial.cpp
+index d224452..cb1358f 100644
+--- a/src/async_port/async_serial.cpp
++++ b/src/async_port/async_serial.cpp
+@@ -78,7 +78,11 @@ bool AsyncSerial::Open() {
+ void AsyncSerial::Close() {
+   io_context_.stop();
+   if (io_thread_.joinable()) io_thread_.join();
++#if ASIO_VERSION < 101200L
+   io_context_.reset();
++#else
++  io_context_.restart();
++#endif
+   
+   if (IsOpened()) {
+     serial_port_.cancel();
+@@ -154,7 +158,12 @@ void AsyncSerial::SendBytes(const uint8_t *bytes, size_t length) {
+         "data");
+   }
+   tx_rbuf_.Write(bytes, length);
++#if ASIO_VERSION < 101200L
+   io_context_.post(
+       std::bind(&AsyncSerial::WriteToPort, shared_from_this(), true));
++#else
++  asio::post(io_context_,
++             std::bind(&AsyncSerial::WriteToPort, shared_from_this(), true));
++#endif
+ }
+ }  // namespace westonrobot
+\ No newline at end of file
