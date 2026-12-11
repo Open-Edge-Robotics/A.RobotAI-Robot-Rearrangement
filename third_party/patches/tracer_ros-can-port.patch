@@ -1,0 +1,94 @@
+diff --git a/tracer_base/src/tracer_base_node.cpp b/tracer_base/src/tracer_base_node.cpp
+index 4426902..4e0f12b 100644
+--- a/tracer_base/src/tracer_base_node.cpp
++++ b/tracer_base/src/tracer_base_node.cpp
+@@ -21,10 +21,15 @@ int main(int argc, char **argv)
+ 
+     // robot = std::unique_ptr<TracerRobot>(new TracerRobot());
+     std::unique_ptr<TracerRobot> tracer;
++    // read the port before protocol detection instead of assuming "can0"
++    std::string port_name;
++    private_node.param<std::string>("port_name", port_name, std::string("can0"));
++    ROS_INFO("tracer_base: CAN port = %s", port_name.c_str());
++
+     ProtocolDetector detector;
+     try
+     {
+-        detector.Connect("can0");
++        detector.Connect(port_name);
+         auto proto = detector.DetectProtocolVersion(5);
+         if (proto == ProtocolVersion::AGX_V1) {
+             std::cout << "Detected protocol: AGX_V1" << std::endl;
+@@ -39,23 +44,21 @@ int main(int argc, char **argv)
+         }
+         else
+         {
+-            std::cout << "Detected protocol: UNKONWN" << std::endl;
++            std::cout << "Detected protocol: UNKNOWN (no reply on " << port_name << ")" << std::endl;
+             return -1;
+         }
+ 
+     }
+-    catch (std::exception error)
++    catch (const std::exception &error)
+     {
+-        ROS_ERROR("please bringup up can or make sure can port exist");
+-        ros::shutdown();
++        ROS_ERROR("please bringup up can or make sure can port exist (%s: %s)", port_name.c_str(), error.what());
++        return -1;
+     }
+ 
+ 
+     TracerROSMessenger messenger(tracer.get(), &node);
+ 
+     // fetch parameters before connecting to robot
+-    std::string port_name;
+-    private_node.param<std::string>("port_name", port_name, std::string("can0"));
+     private_node.param<std::string>("odom_frame", messenger.odom_frame_, std::string("odom"));
+     private_node.param<std::string>("base_frame", messenger.base_frame_, std::string("base_link"));
+     private_node.param<bool>("simulated_robot", messenger.simulated_robot_, false);
+@@ -67,10 +70,10 @@ int main(int argc, char **argv)
+         {
+             tracer->Connect(port_name);
+         }
+-        catch (std::exception error)
++        catch (const std::exception &error)
+         {
+-            ROS_ERROR("please bringup up can or make sure can port exist");
+-            ros::shutdown();
++            ROS_ERROR("please bringup up can or make sure can port exist (%s: %s)", port_name.c_str(), error.what());
++            return -1;
+         }
+         tracer->EnableCommandedMode();
+         ROS_INFO("Using CAN bus to talk with the robot");
+diff --git a/tracer_bringup/launch/tracer_robot_base.launch b/tracer_bringup/launch/tracer_robot_base.launch
+index 3ce6b7e..91c5a81 100644
+--- a/tracer_bringup/launch/tracer_robot_base.launch
++++ b/tracer_bringup/launch/tracer_robot_base.launch
+@@ -1,6 +1,8 @@
+ <launch>
++    <!-- Thor: the USB-CAN adapter is named can_tracer (setup/root/setup_robot_root.sh) -->
++    <arg name="can_port" default="can_tracer" />
+     <include file="$(find tracer_base)/launch/tracer_base.launch" >
+-        <arg name="port_name" default="can0" />
++        <arg name="port_name" value="$(arg can_port)" />
+         <arg name="simulated_robot" default="false" />
+     </include>
+     <!--include file="$(find tracer_description)/launch/load_nav_model.launch" /-->
+diff --git a/tracer_bringup/scripts/bringup_can2usb.bash b/tracer_bringup/scripts/bringup_can2usb.bash
+index e638f6a..eb65013 100755
+--- a/tracer_bringup/scripts/bringup_can2usb.bash
++++ b/tracer_bringup/scripts/bringup_can2usb.bash
+@@ -1,4 +1,8 @@
+ #!/bin/bash
+-
+-# bring up can interface
+-sudo ip link set can0 up type can bitrate 500000
+\ No newline at end of file
++# Bring up the Tracer USB-CAN adapter (500 kbit/s). Usage: bringup_can2usb.bash [iface]
++IF=${1:-can_tracer}
++if ! ip link show "$IF" >/dev/null 2>&1; then
++  echo "!! $IF not found: check the USB-CAN adapter and the gs_usb module"; exit 1
++fi
++sudo ip link set "$IF" down 2>/dev/null
++sudo ip link set "$IF" up type can bitrate 500000 restart-ms 100

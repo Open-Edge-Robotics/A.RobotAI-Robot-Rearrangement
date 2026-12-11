@@ -22,3 +22,8 @@ data/
 # Local config
 *.local.*
 .env
+
+# Fetched by vcs import (third_party/upstream.repos)
+ros/tracer_ros/
+ros/ugv_sdk/
+perception/third_party/

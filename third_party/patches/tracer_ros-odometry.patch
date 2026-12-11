@@ -1,0 +1,273 @@
+diff --git a/tracer_base/include/tracer_base/tracer_messenger.hpp b/tracer_base/include/tracer_base/tracer_messenger.hpp
+index d241ef3..a5bb91a 100644
+--- a/tracer_base/include/tracer_base/tracer_messenger.hpp
++++ b/tracer_base/include/tracer_base/tracer_messenger.hpp
+@@ -14,6 +14,7 @@
+ 
+ #include <ros/ros.h>
+ #include <nav_msgs/Odometry.h>
++#include <sensor_msgs/Imu.h>
+ #include <tf2_ros/transform_broadcaster.h>
+ 
+ #include "tracer_msgs/TracerLightCmd.h"
+@@ -35,6 +36,21 @@ public:
+ 
+     bool simulated_robot_ = false;
+     int sim_control_rate_ = 50;
++    // publish odom -> base_link TF; set false when an EKF publishes it
++    bool publish_odom_tf_ = true;
++
++    // Low-speed deadband compensation: a loaded base stalls or stick-slips on slow commands.
++    // Commands below the limits are scaled up (same curvature); tiny ones become 0.
++    bool deadband_comp_ = true;  // can be toggled at runtime with rosparam
++    double deadband_v_ = 0.10;   // min linear speed [m/s]
++    double deadband_w_ = 0.30;   // min in-place turn rate [rad/s]
++    double creep_v_ = 0.02;      // |v| below this -> 0
++    double creep_w_ = 0.015;     // |w| below this -> 0
++
++    // Integrate odom yaw from a body IMU instead of the wheel encoders. Falls back to the
++    // wheels when the last message is older than imu_timeout_. Empty topic disables it.
++    std::string imu_yaw_topic_ = "/imu/base";
++    double imu_timeout_ = 0.1;
+ 
+     void SetupSubscription();
+ 
+@@ -56,10 +72,17 @@ private:
+     ros::Publisher status_publisher_;
+     ros::Publisher rs_status_publisher_;
+     ros::Publisher status_uart_publisher_;
++    ros::Publisher cmd_applied_publisher_;
++    double last_bump_w_sign_ = 0.0;
++    ros::Time last_bump_time_;
+ 
+ 
+     ros::Subscriber motion_cmd_subscriber_;
+     ros::Subscriber light_cmd_subscriber_;
++    ros::Subscriber imu_subscriber_;
++    double imu_wz_ = 0.0;
++    ros::Time imu_time_;
++    bool yaw_from_imu_ = false;
+     tf2_ros::TransformBroadcaster tf_broadcaster_;
+ 
+     // speed variables
+@@ -73,7 +96,10 @@ private:
+     ros::Time current_time_;
+ 
+     void TwistCmdCallback(const geometry_msgs::Twist::ConstPtr &msg);
++    void CompensateDeadband(double &v, double &w);
+     void LightCmdCallback(const tracer_msgs::TracerLightCmd::ConstPtr &msg);
++    void ImuCallback(const sensor_msgs::Imu::ConstPtr &msg);
++    double SelectYawRate(double wheel_w);
+     void PublishOdometryToROS(double linear, double angular, double dt);
+ };
+ } // namespace wescore
+diff --git a/tracer_base/launch/tracer_base.launch b/tracer_base/launch/tracer_base.launch
+index 5a1df31..fe0df11 100644
+--- a/tracer_base/launch/tracer_base.launch
++++ b/tracer_base/launch/tracer_base.launch
+@@ -11,10 +11,23 @@
+     -->
+     <arg name="port_name" default="can0" />
+     <arg name="simulated_robot" default="false" />
++    <!-- publish odom -> base_link TF; set false when an EKF publishes it -->
++    <arg name="publish_odom_tf" default="true" />
++    <!-- low-speed deadband compensation; toggle with: rosparam set /tracer_base_node/deadband_comp false -->
++    <arg name="deadband_comp" default="true" />
++    <arg name="deadband_v" default="0.10" />
++    <arg name="deadband_w" default="0.30" />
++    <!-- body IMU for odom yaw; falls back to the wheels on timeout. Disable: imu_yaw_topic:="" -->
++    <arg name="imu_yaw_topic" default="/imu/base" />
+ 
+     <node name="tracer_base_node" pkg="tracer_base" type="tracer_base_node" output="screen">
+         <param name="port_name" type="string" value="$(arg port_name)" />
+         <param name="simulated_robot" type="bool" value="$(arg simulated_robot)" />
++        <param name="publish_odom_tf" type="bool" value="$(arg publish_odom_tf)" />
++        <param name="deadband_comp" type="bool" value="$(arg deadband_comp)" />
++        <param name="deadband_v" type="double" value="$(arg deadband_v)" />
++        <param name="deadband_w" type="double" value="$(arg deadband_w)" />
++        <param name="imu_yaw_topic" type="string" value="$(arg imu_yaw_topic)" />
+ 
+         <param name="odom_frame" type="string" value="odom" />
+         <param name="base_frame" type="string" value="base_link" />
+diff --git a/tracer_base/src/tracer_base_node.cpp b/tracer_base/src/tracer_base_node.cpp
+index 4e0f12b..e3b8256 100644
+--- a/tracer_base/src/tracer_base_node.cpp
++++ b/tracer_base/src/tracer_base_node.cpp
+@@ -62,6 +62,14 @@ int main(int argc, char **argv)
+     private_node.param<std::string>("odom_frame", messenger.odom_frame_, std::string("odom"));
+     private_node.param<std::string>("base_frame", messenger.base_frame_, std::string("base_link"));
+     private_node.param<bool>("simulated_robot", messenger.simulated_robot_, false);
++    private_node.param<bool>("publish_odom_tf", messenger.publish_odom_tf_, true);
++    private_node.param<bool>("deadband_comp", messenger.deadband_comp_, true);
++    private_node.param<double>("deadband_v", messenger.deadband_v_, 0.10);
++    private_node.param<double>("deadband_w", messenger.deadband_w_, 0.30);
++    private_node.param<double>("creep_v", messenger.creep_v_, 0.02);
++    private_node.param<double>("creep_w", messenger.creep_w_, 0.015);
++    private_node.param<std::string>("imu_yaw_topic", messenger.imu_yaw_topic_, std::string("/imu/base"));
++    private_node.param<double>("imu_timeout", messenger.imu_timeout_, 0.1);
+ 
+     // connect to robot and setup ROS subscription
+     if (port_name.find("can") != std::string::npos)
+diff --git a/tracer_base/src/tracer_messenger.cpp b/tracer_base/src/tracer_messenger.cpp
+index df156f5..ee8f9dd 100644
+--- a/tracer_base/src/tracer_messenger.cpp
++++ b/tracer_base/src/tracer_messenger.cpp
+@@ -9,6 +9,9 @@
+ 
+ #include "tracer_base/tracer_messenger.hpp"
+ 
++#include <algorithm>
++#include <cmath>
++
+ #include <tf/transform_broadcaster.h>
+ 
+ #include "tracer_msgs/TracerStatus.h"
+@@ -34,17 +37,86 @@ void TracerROSMessenger::SetupSubscription()
+     rs_status_publisher_ = nh_->advertise<tracer_msgs::TracerRsStatus>("/tracer_rs_status", 10);
+ 
+     status_uart_publisher_ = nh_->advertise<tracer_msgs::UartTracerStatus>("/uart_tracer_status", 10);
++    // command actually sent to the base, after deadband compensation
++    cmd_applied_publisher_ = nh_->advertise<geometry_msgs::Twist>("/cmd_vel_applied", 10);
+ 
+     // cmd subscriber
+     motion_cmd_subscriber_ = nh_->subscribe<geometry_msgs::Twist>("/cmd_vel", 5, &TracerROSMessenger::TwistCmdCallback, this); //不启用平滑包则订阅“cmd_vel”
+     light_cmd_subscriber_ = nh_->subscribe<tracer_msgs::TracerLightCmd>("/tracer_light_control", 5, &TracerROSMessenger::LightCmdCallback, this);
++    if (!imu_yaw_topic_.empty())
++        imu_subscriber_ = nh_->subscribe<sensor_msgs::Imu>(imu_yaw_topic_, 20, &TracerROSMessenger::ImuCallback, this);
++}
++
++void TracerROSMessenger::ImuCallback(const sensor_msgs::Imu::ConstPtr &msg)
++{
++    // yaw rate in base_link; covariance[8] < 0 marks it invalid
++    if (msg->angular_velocity_covariance[8] < 0.0)
++        return;
++    imu_wz_ = msg->angular_velocity.z;
++    imu_time_ = ros::Time::now();
++}
++
++double TracerROSMessenger::SelectYawRate(double wheel_w)
++{
++    bool use_imu = !imu_yaw_topic_.empty() && !imu_time_.isZero() &&
++                   (ros::Time::now() - imu_time_).toSec() < imu_timeout_;
++    if (use_imu != yaw_from_imu_)
++    {
++        ROS_INFO("odom yaw rate source: %s", use_imu ? "IMU" : "wheel encoders");
++        yaw_from_imu_ = use_imu;
++    }
++    return use_imu ? imu_wz_ : wheel_w;
++}
++
++void TracerROSMessenger::CompensateDeadband(double &v, double &w)
++{
++    ros::param::getCached(ros::this_node::getName() + "/deadband_comp", deadband_comp_);
++    if (!deadband_comp_ || deadband_v_ <= 0.0 || deadband_w_ <= 0.0)
++        return;
++    if (std::fabs(v) < creep_v_)
++        v = 0.0;
++    if (std::fabs(w) < creep_w_)
++        w = 0.0;
++    if (v == 0.0 && w == 0.0)
++        return;
++    double ev = std::fabs(v) / deadband_v_;
++    double ew = std::fabs(w) / deadband_w_;
++    double e = std::max(ev, ew);
++    if (e >= 1.0)
++        return;
++
++    // stop instead of scaling up if a turn command flips sign within 0.5 s (avoids jitter)
++    ros::Time now = ros::Time::now();
++    double sign_w = (w > 0.0) - (w < 0.0);
++    if (ew >= ev && sign_w != 0.0)
++    {
++        if (last_bump_w_sign_ != 0.0 && sign_w != last_bump_w_sign_ &&
++            (now - last_bump_time_).toSec() < 0.5)
++        {
++            v = 0.0;
++            w = 0.0;
++            return;
++        }
++        last_bump_w_sign_ = sign_w;
++        last_bump_time_ = now;
++    }
++    // scale up to the deadband limit, keeping the curvature
++    v /= e;
++    w /= e;
+ }
+ 
+ void TracerROSMessenger::TwistCmdCallback(const geometry_msgs::Twist::ConstPtr &msg)
+ {
+     if (!simulated_robot_)
+     {
+-        tracer_->SetMotionCommand(msg->linear.x, msg->angular.z);
++        double v = msg->linear.x;
++        double w = msg->angular.z;
++        CompensateDeadband(v, w);
++        tracer_->SetMotionCommand(v, w);
++        geometry_msgs::Twist applied;
++        applied.linear.x = v;
++        applied.angular.z = w;
++        cmd_applied_publisher_.publish(applied);
+     }
+     else
+     {
+@@ -191,7 +263,8 @@ void TracerROSMessenger::PublishStateToROS()
+     status_publisher_.publish(status_msg);
+ 
+     // publish odometry and tf
+-    PublishOdometryToROS(status_msg.linear_velocity, status_msg.angular_velocity, dt);
++    // status_msg keeps the wheel values; only odom/TF yaw prefers the IMU
++    PublishOdometryToROS(status_msg.linear_velocity, SelectYawRate(status_msg.angular_velocity), dt);
+ 
+     // record time for next integration
+     last_time_ = current_time_;
+@@ -311,7 +384,8 @@ void TracerROSMessenger::PublishOdometryToROS(double linear, double angular, dou
+     tf_msg.transform.translation.z = 0.0;
+     tf_msg.transform.rotation = odom_quat;
+ 
+-    tf_broadcaster_.sendTransform(tf_msg);
++    if (publish_odom_tf_)
++        tf_broadcaster_.sendTransform(tf_msg);
+ 
+     // publish odometry and tf messages
+     nav_msgs::Odometry odom_msg;
+@@ -328,6 +402,22 @@ void TracerROSMessenger::PublishOdometryToROS(double linear, double angular, dou
+     odom_msg.twist.twist.linear.y = 0.0;
+     odom_msg.twist.twist.angular.z = angular_speed_;
+ 
++    // Diagonal covariance so downstream (EKF, nav_stack) treats odom as
++    // uncertain instead of infinitely trusted. Off-diagonals stay 0.
++    // 2D differential drive: x/y/yaw are observable, others are unknown.
++    odom_msg.pose.covariance[0]  = 0.01;   // x
++    odom_msg.pose.covariance[7]  = 0.01;   // y
++    odom_msg.pose.covariance[14] = 1e6;    // z (unused)
++    odom_msg.pose.covariance[21] = 1e6;    // roll (unused)
++    odom_msg.pose.covariance[28] = 1e6;    // pitch (unused)
++    odom_msg.pose.covariance[35] = 0.1;    // yaw
++    odom_msg.twist.covariance[0]  = 0.01;  // vx
++    odom_msg.twist.covariance[7]  = 1e6;   // vy (non-holonomic)
++    odom_msg.twist.covariance[14] = 1e6;   // vz
++    odom_msg.twist.covariance[21] = 1e6;   // wx
++    odom_msg.twist.covariance[28] = 1e6;   // wy
++    odom_msg.twist.covariance[35] = 0.1;   // wz
++
+     odom_publisher_.publish(odom_msg);
+ }
+ } // namespace wescore
+diff --git a/tracer_bringup/launch/tracer_robot_base.launch b/tracer_bringup/launch/tracer_robot_base.launch
+index 91c5a81..afe7eac 100644
+--- a/tracer_bringup/launch/tracer_robot_base.launch
++++ b/tracer_bringup/launch/tracer_robot_base.launch
+@@ -1,9 +1,13 @@
+ <launch>
+     <!-- Thor: the USB-CAN adapter is named can_tracer (setup/root/setup_robot_root.sh) -->
+     <arg name="can_port" default="can_tracer" />
++    <arg name="publish_odom_tf" default="true" />
++    <arg name="deadband_comp" default="true" />
+     <include file="$(find tracer_base)/launch/tracer_base.launch" >
+         <arg name="port_name" value="$(arg can_port)" />
+         <arg name="simulated_robot" default="false" />
++        <arg name="publish_odom_tf" value="$(arg publish_odom_tf)" />
++        <arg name="deadband_comp" value="$(arg deadband_comp)" />
+     </include>
+     <!--include file="$(find tracer_description)/launch/load_nav_model.launch" /-->
+ </launch>
