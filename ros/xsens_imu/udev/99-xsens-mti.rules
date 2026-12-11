@@ -1,0 +1,5 @@
+# Xsens MTi (USB converter / direct USB, vendor 2639)
+#  - /dev/xsens symlink, rw for group plugdev
+#  - FTDI latency_timer 16 ms -> 1 ms (avoids bursty data at 100 Hz and above)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2639", MODE="0660", GROUP="plugdev", SYMLINK+="xsens"
+ACTION=="add", SUBSYSTEM=="usb-serial", DRIVER=="ftdi_sio", ATTRS{idVendor}=="2639", ATTR{latency_timer}="1"
