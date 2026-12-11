@@ -1,0 +1,17 @@
+# Xsens MTi driver parameters (launch args take precedence)
+port: /dev/xsens          # udev symlink; falls back to /dev/ttyUSB0
+baudrate: 0               # 0 = auto-detect (115200, 921600, 2000000 ...)
+frame_id: imu_link
+rate: 100                 # Hz; must divide the device maximum (MTi-600: 400)
+configure: true           # overwrite the output config at startup (stored in device flash)
+time_source: sensor       # sensor: SampleTimeFine (no USB jitter) | host: receive time
+latency: 0.0              # s, fixed delay subtracted from stamps
+mag_scale: 1.0            # scale for Xsens a.u. (earth field = 1 when calibrated)
+# standard deviations for covariances (approximate datasheet values)
+orientation_stddev: [0.0035, 0.0035, 0.0175]   # rad (roll/pitch 0.2°, yaw 1°)
+angular_velocity_stddev: 0.002                  # rad/s
+linear_acceleration_stddev: 0.01                # m/s^2
+magnetic_field_stddev: 0.01
+publish_tf: false
+tf_parent_frame: xsens_world
+tf_child_frame: xsens_viz

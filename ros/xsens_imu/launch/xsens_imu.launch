@@ -1,0 +1,22 @@
+<launch>
+  <!-- Xsens MTi driver.  roslaunch xsens_imu xsens_imu.launch [port:=/dev/ttyUSB0 rate:=200] -->
+  <arg name="port"      default="/dev/xsens"/>
+  <arg name="baudrate"  default="0"/>
+  <arg name="rate"      default="100"/>
+  <arg name="frame_id"  default="imu_link"/>
+  <arg name="configure" default="true"/>
+  <arg name="publish_tf" default="false"/>
+  <arg name="ns"        default="/"/>
+
+  <group ns="$(arg ns)">
+    <node pkg="xsens_imu" type="xsens_imu_node.py" name="xsens_imu" output="screen" respawn="true" respawn_delay="2">
+      <rosparam command="load" file="$(find xsens_imu)/config/xsens_imu.yaml"/>
+      <param name="port"       value="$(arg port)"/>
+      <param name="baudrate"   value="$(arg baudrate)"/>
+      <param name="rate"       value="$(arg rate)"/>
+      <param name="frame_id"   value="$(arg frame_id)"/>
+      <param name="configure"  value="$(arg configure)"/>
+      <param name="publish_tf" value="$(arg publish_tf)"/>
+    </node>
+  </group>
+</launch>
