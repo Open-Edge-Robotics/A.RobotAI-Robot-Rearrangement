@@ -1,0 +1,102 @@
+diff --git a/dovsg/controller.py b/dovsg/controller.py
+index e99cade..1881c90 100644
+--- a/dovsg/controller.py
++++ b/dovsg/controller.py
+@@ -52,10 +52,12 @@ class Controller():
+             occ_threshold: int=100,
+             conservative: bool=True,
+             # semantic memory
+-            box_threshold: float=0.2,
+-            text_threshold: float=0.2,
++            box_threshold: float=0.3,
++            text_threshold: float=0.3,
+             nms_threshold: float=0.5,
+             delete_rate: float=0.5,
++            use_ram_inference: bool=False,  # 🆕 RAM 인퍼런스 사용 여부 (기본값: False)
++            seg_model: str="sam2",  # "sam2": GroundingDINO + SAM2, "sam3": SAM3
+ 
+             save_memory: bool=True,
+             debug: bool=False,  # for debug mode, use history data
+@@ -66,8 +68,9 @@ class Controller():
+             nb_neighbors: int=35,
+             std_ratio: float=1.5,
+ 
+-            socket_ip: str="192.168.1.50",
+-            socket_port: str="9999"
++            socket_ip: str="127.0.0.1",
++            socket_port: str="9999",
++            recorder_dir: str=None,  # 지정 시 RECORDER_DIR/tags 대신 이 경로 사용
+         ):
+ 
+         self.step = step
+@@ -83,6 +86,8 @@ class Controller():
+         self.text_threshold = text_threshold
+         self.nms_threshold = nms_threshold
+         self.delete_rate = delete_rate
++        self.use_ram_inference = use_ram_inference
++        self.seg_model = seg_model
+         self.save_memory = save_memory
+         self.debug = debug
+         self.delete_object_bias = delete_object_bias
+@@ -93,9 +98,15 @@ class Controller():
+         self.socket = ZmqSocket(ip=socket_ip, port=socket_port)
+ 
+         self.tags = tags
+-        self.recorder_dir = RECORDER_DIR / self.tags
++        if recorder_dir is not None:
++            self.recorder_dir = Path(recorder_dir) / self.tags
++        else:
++            self.recorder_dir = RECORDER_DIR / self.tags
+ 
+         self.suffix = f"{self.interval}_{self.min_height}_{self.resolution}_{self.conservative}_{self.box_threshold}_{self.nms_threshold}"
++        # sam3 결과가 기존 sam2 semantic memory 캐시와 섞이지 않도록 분리 (sam2 경로는 기존과 동일)
++        if self.seg_model != "sam2":
++            self.suffix += f"_{self.seg_model}"
+ 
+         self._memory_dir = self.recorder_dir / "memory" / self.suffix
+         self.ace_network_path = self.recorder_dir / "ace/ace.pt"
+@@ -428,7 +439,7 @@ class Controller():
+         logging.basicConfig(level=logging.NOTSET)
+     
+     
+-    def clear_folders(self, folder_paths: list[Path]):
++    def clear_folders(self, folder_paths: List[Path]):
+         for folder in folder_paths:
+             if folder.is_dir():
+                 for item in folder.iterdir():
+@@ -865,6 +876,8 @@ class Controller():
+             text_threshold=self.text_threshold,
+             nms_threshold=self.nms_threshold,
+             device=device,
++            use_ram_inference=self.use_ram_inference,
++            seg_model=self.seg_model,
+         )
+ 
+         with torch.no_grad():
+@@ -1053,8 +1066,8 @@ class Controller():
+         # on each pick up or place, re-set object_handler to spend for GPU memory save
+         from dovsg.manipulation.objecthandler import ObjectHandler
+         object_handler = ObjectHandler(
+-            box_threshold=0.2,
+-            text_threshold=0.2,
++            box_threshold=0.3,
++            text_threshold=0.3,
+             device="cuda",
+             is_visualize=is_visualize
+         )
+@@ -1276,7 +1289,14 @@ class Controller():
+ 
+             self.view_dataset.images.append((obs["rgb"] * 255).astype(np.uint8))
+             self.view_dataset.masks.append(mask)
+-            self.view_dataset.names.append(f"{int(self.view_dataset.names[-1]) + 1:06}")
++            # Use observation name directly if available, otherwise increment
++            if name.startswith("changed_"):
++                # Extract frame index from "changed_XXXXXX" format
++                frame_idx = name.split("_")[1]
++                self.view_dataset.names.append(frame_idx)
++            else:
++                # Default behavior: increment from last name
++                self.view_dataset.names.append(f"{int(self.view_dataset.names[-1]) + 1:06}")
+             self.view_dataset.global_points.append(global_point)
+             
+             # # self.bounds now are not support change,
