@@ -1,0 +1,17 @@
+<launch>
+    <!-- slam_toolbox in localization mode on a saved map.
+         map_base: saved map path without .posegraph/.data; start_*: current pose in that map -->
+    <arg name="map_base"/>
+    <arg name="start_x" default="0.0"/>
+    <arg name="start_y" default="0.0"/>
+    <arg name="start_yaw" default="0.0"/>
+
+    <!-- stops the launch if the map files are missing -->
+    <param name="slam_map_file_check" command="test -f $(arg map_base).posegraph -a -f $(arg map_base).data"/>
+    <node pkg="slam_toolbox" type="localization_slam_toolbox_node" name="slam_toolbox" output="screen">
+        <rosparam command="load" file="$(find my_robot_slam)/config/slam_toolbox_params.yaml"/>
+        <rosparam command="load" file="$(find my_robot_slam)/config/slam_toolbox_localization.yaml"/>
+        <param name="map_file_name" value="$(arg map_base)"/>
+        <rosparam param="map_start_pose" subst_value="true">[$(arg start_x), $(arg start_y), $(arg start_yaw)]</rosparam>
+    </node>
+</launch>

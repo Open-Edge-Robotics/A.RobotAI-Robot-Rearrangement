@@ -1,0 +1,11 @@
+# slam_toolbox localization overrides, loaded after slam_toolbox_params.yaml.
+# map_file_name and map_start_pose come from launch args.
+mode: localization
+
+# keep only the last N scans in a rolling buffer; the saved map itself never changes,
+# so the map frame stays the same as during mapping
+scan_buffer_size: 10
+scan_buffer_maximum_scan_distance: 10.0
+
+# re-anchor map->odom when the robot re-matches earlier nodes of the saved graph
+do_loop_closing: true

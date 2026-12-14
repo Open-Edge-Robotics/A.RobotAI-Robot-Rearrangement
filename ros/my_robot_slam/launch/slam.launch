@@ -1,6 +1,22 @@
 <launch>
-    <!-- LiDAR SLAM (slam_toolbox). Save the map before stopping:
-         rosrun my_robot_slam save_slam_map.py _name:=NAME -->
+    <!-- LiDAR SLAM (slam_toolbox).
+         slam_mode:=mapping       new map; save it with: rosrun my_robot_slam save_slam_map.py _name:=NAME
+         slam_mode:=localization  localize on map_file (same map frame as when it was built).
+                                  map_start_*: start pose in that map; fix it in RViz with 2D Pose Estimate -->
+    <arg name="slam_mode" default="mapping"/>
+    <arg name="localization" value="$(eval slam_mode == 'localization')"/>
+    <arg name="map_file" default=""/>
+    <arg name="map_base" value="$(eval map_file[:-len('.posegraph')] if map_file.endswith('.posegraph') else map_file)"/>
+    <arg name="map_start_x" default="0.0"/>
+    <arg name="map_start_y" default="0.0"/>
+    <arg name="map_start_yaw" default="0.0"/>
+
+    <!-- rosbag with map->odom: <bag_dir>/<bag_prefix>_YYYY-MM-DD-HH-MM-SS.bag (on by default in localization).
+         More topics: bag_extra_topics:="/camera/color/image_raw /velodyne_points" -->
+    <arg name="record_bag" default="$(arg localization)"/>
+    <arg name="bag_dir" default="$(optenv SLAM_DATA_ROOT /slam_map_data)/bags"/>
+    <arg name="bag_prefix" default="$(arg slam_mode)"/>
+    <arg name="bag_extra_topics" default=""/>
     <arg name="rviz" default="true"/>
     <arg name="publish_camera_tf" default="false"/>
 
@@ -8,9 +24,26 @@
         <arg name="publish_camera_tf" value="$(arg publish_camera_tf)"/>
     </include>
 
-    <node pkg="slam_toolbox" type="async_slam_toolbox_node" name="slam_toolbox" output="screen">
+    <!-- both modes use the node name slam_toolbox (same services, same map->odom publisher) -->
+    <node unless="$(arg localization)" pkg="slam_toolbox" type="async_slam_toolbox_node" name="slam_toolbox" output="screen">
         <rosparam command="load" file="$(find my_robot_slam)/config/slam_toolbox_params.yaml"/>
     </node>
+    <include if="$(arg localization)" file="$(find my_robot_slam)/launch/slam_localization_node.launch">
+        <arg name="map_base" value="$(arg map_base)"/>
+        <arg name="start_x" value="$(arg map_start_x)"/>
+        <arg name="start_y" value="$(arg map_start_y)"/>
+        <arg name="start_yaw" value="$(arg map_start_yaw)"/>
+    </include>
+
+    <group if="$(arg record_bag)">
+        <!-- republishes map->odom as /slam/map_to_odom and map->base_link as /slam/map_pose -->
+        <node pkg="my_robot_slam" type="map_odom_relay.py" name="map_odom_relay" output="screen"/>
+        <node pkg="my_robot_slam" type="slam_bag_recorder.py" name="slam_bag_recorder" output="screen">
+            <param name="bag_dir" value="$(arg bag_dir)"/>
+            <param name="prefix" value="$(arg bag_prefix)"/>
+            <param name="extra_topics" value="$(arg bag_extra_topics)"/>
+        </node>
+    </group>
 
     <!-- Body IMU yaw rate -> /imu/base. tracer_base_node integrates odom yaw from it instead of the
          wheels (wheel yaw reads ~10% low). Published only after bias estimation and a check against

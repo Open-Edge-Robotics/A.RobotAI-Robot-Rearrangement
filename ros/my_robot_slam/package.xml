@@ -25,4 +25,5 @@
   <exec_depend>map_server</exec_depend>
   <exec_depend>xsens_imu</exec_depend>
   <exec_depend>tracer_msgs</exec_depend>
+  <exec_depend>rosbag</exec_depend>
 </package>
