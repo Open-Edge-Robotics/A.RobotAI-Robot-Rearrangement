@@ -20,4 +20,7 @@
   <exec_depend>pointcloud_to_laserscan</exec_depend>
   <exec_depend>nodelet</exec_depend>
   <exec_depend>rviz</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
+  <exec_depend>slam_toolbox_msgs</exec_depend>
+  <exec_depend>map_server</exec_depend>
 </package>

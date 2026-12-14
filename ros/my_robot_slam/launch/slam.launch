@@ -1,0 +1,16 @@
+<launch>
+    <!-- LiDAR SLAM (slam_toolbox). Save the map before stopping:
+         rosrun my_robot_slam save_slam_map.py _name:=NAME -->
+    <arg name="rviz" default="true"/>
+    <arg name="publish_camera_tf" default="false"/>
+
+    <include file="$(find my_robot_slam)/launch/sensors.launch">
+        <arg name="publish_camera_tf" value="$(arg publish_camera_tf)"/>
+    </include>
+
+    <node pkg="slam_toolbox" type="async_slam_toolbox_node" name="slam_toolbox" output="screen">
+        <rosparam command="load" file="$(find my_robot_slam)/config/slam_toolbox_params.yaml"/>
+    </node>
+
+    <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz" args="-d $(find my_robot_slam)/rviz/slam_config.rviz"/>
+</launch>
