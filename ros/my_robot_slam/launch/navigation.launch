@@ -1,7 +1,20 @@
 <launch>
     <!-- move_base on the SLAM map: navfn global planner, DWA local planner. -->
     <arg name="local_planner" default="dwa"/>
-    <arg name="cmd_vel_topic" default="/cmd_vel"/>
+    <!-- smoother:=true: move_base -> /cmd_vel_nav -> nav_cmd_smoother -> /cmd_vel -->
+    <arg name="smoother" default="true"/>
+    <arg name="cmd_vel_topic" value="$(eval '/cmd_vel_nav' if smoother else '/cmd_vel')"/>
+
+    <!-- Limits start-up acceleration and turn-rate changes. DWA's wide velocity window jumped
+         0 -> 0.22 m/s in 0.2 s and changed the turn rate every cycle, so the loaded base lurched.
+         Starts from the deadband limits (0.10 m/s, 0.30 rad/s), then ramps with accel_v / accel_w.
+         decel_w stays high: a slower stop overshoots in-place turns. -->
+    <node if="$(arg smoother)" pkg="my_robot_slam" type="nav_cmd_smoother.py" name="nav_cmd_smoother" output="screen">
+        <param name="accel_v" value="0.10"/>
+        <param name="decel_v" value="0.3"/>
+        <param name="accel_w" value="0.4"/>
+        <param name="decel_w" value="1.2"/>
+    </node>
 
     <!-- /odom_dwa: /odom with the twist replaced by the last command, so DWA plans from what was sent
          instead of the noisy Tracer velocity feedback (which made it weave left and right) -->
