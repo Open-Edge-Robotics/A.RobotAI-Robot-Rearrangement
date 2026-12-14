@@ -1,0 +1,18 @@
+# Perception (DovSG)
+
+Scene graph and change detection are built on [DovSG](https://github.com/BJHYZJ/DovSG).
+DovSG is not vendored: this folder holds patches to its files and new files added on top.
+
+```bash
+vcs import < third_party/upstream.repos          # perception/DovSG + model repos (pinned)
+cd perception/DovSG
+for p in ../patches/dovsg-*.patch; do git apply "$p"; done
+cp -r ../overlay/. .
+```
+
+| Patch | Change |
+|---|---|
+| `dovsg-01-build-compat.patch` | ACE build without a conda OpenCV; Python 3.8 typing in navigation |
+| `dovsg-02-paths.patch` | checkpoint / data roots from `DOVSG_MACHINE`, `DOVSG_CHECKPOINT_DIR`, `DOVSG_RECORDER_DIR` |
+
+Environment: `setup/envs/dov.yml`, `setup/envs/dovsg_activate.sh`.

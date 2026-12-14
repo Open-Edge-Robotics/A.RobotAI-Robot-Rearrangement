@@ -11,7 +11,7 @@ git -C ros/tracer_ros apply ../../third_party/patches/tracer_ros-odometry.patch 
 touch ros/tracer_ros/tracer_gazebo_sim/CATKIN_IGNORE                            # no Gazebo on Thor
 git -C ros/m-explore apply ../../third_party/patches/m-explore-goal-hysteresis.patch
 touch ros/m-explore/map_merge/CATKIN_IGNORE                                       # only explore_lite is used
-git -C perception/third_party/GroundingDINO apply ../../../third_party/patches/groundingdino-torch2.9.patch
+git -C perception/DovSG/third_party/GroundingDINO apply ../../../../third_party/patches/groundingdino-torch2.9.patch
 ```
 
 | Patch | Why |
@@ -21,3 +21,5 @@ git -C perception/third_party/GroundingDINO apply ../../../third_party/patches/g
 | `tracer_ros-odometry.patch` | low-speed deadband compensation, IMU yaw, covariances, optional odom TF |
 | `m-explore-goal-hysteresis.patch` | keep the same frontier goal across map updates, grace period after arrival, goal yaw along travel |
 | `groundingdino-torch2.9.patch` | `Tensor::type()` dispatch no longer compiles with torch 2.9 |
+
+DovSG itself is patched separately: see `perception/README.md`.

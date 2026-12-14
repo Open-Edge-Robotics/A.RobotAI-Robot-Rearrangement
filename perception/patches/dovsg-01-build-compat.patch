@@ -1,0 +1,281 @@
+diff --git a/ace/dsacstar/setup.py b/ace/dsacstar/setup.py
+index 134d39a..f94bc32 100644
+--- a/ace/dsacstar/setup.py
++++ b/ace/dsacstar/setup.py
+@@ -2,17 +2,20 @@ from setuptools import setup
+ from torch.utils.cpp_extension import CppExtension, BuildExtension
+ import os
+ 
+-opencv_inc_dir = '' # directory containing OpenCV header files
+-opencv_lib_dir = '' # directory containing OpenCV library files
++opencv_inc_dir = os.environ.get('OPENCV_INC_DIR', '') # directory containing OpenCV header files
++opencv_lib_dir = os.environ.get('OPENCV_LIB_DIR', '') # directory containing OpenCV library files
++# 예) 시스템 OpenCV(ROS Noetic 의 libopencv-dev):
++#   OPENCV_INC_DIR=/usr/include/opencv4 OPENCV_LIB_DIR=/usr/lib/x86_64-linux-gnu python setup.py install
+ 
+ #if not explicitly provided, we try to locate OpenCV in the current Conda environment
+-conda_env = os.environ['CONDA_PREFIX']
++conda_env = os.environ.get('CONDA_PREFIX', '')
+ 
+ if len(conda_env) > 0 and len(opencv_inc_dir) == 0 and len(opencv_lib_dir) == 0:
+ 	print("Detected active conda environment:", conda_env)
+ 	
+ 	opencv_inc_dir = conda_env + '/include/opencv4'
+-	opencv_lib_dir = conda_env + '/lib/opencv4'
++	# opencv_lib_dir = conda_env + '/lib/opencv4'
++	opencv_lib_dir = conda_env + '/lib'
+ 
+ 	print("Assuming OpenCV dependencies in:")
+ 	print(opencv_inc_dir)
+diff --git a/dovsg/navigation/astar_planner.py b/dovsg/navigation/astar_planner.py
+index f74d480..4c673ac 100644
+--- a/dovsg/navigation/astar_planner.py
++++ b/dovsg/navigation/astar_planner.py
+@@ -32,7 +32,7 @@ import numpy as np
+ from torch.utils.data import Dataset
+ from dataclasses import dataclass
+ from tqdm import tqdm
+-from typing import Literal
++from typing import Literal, Tuple, List, Set
+ import math
+ import heapq
+ from pathlib import Path
+@@ -43,14 +43,14 @@ from dovsg.navigation.map import Map
+ Heuristic = Literal["manhattan", "euclidean", "octile", "chebyshev"]
+ 
+ 
+-def neighbors(pt: tuple[int, int]) -> list[tuple[int, int]]:
++def neighbors(pt: Tuple[int, int]) -> List[Tuple[int, int]]:
+     return [(pt[0] + dx, pt[1] + dy) for dx in range(-1, 2) for dy in range(-1, 2) if (dx, dy) != (0, 0)]
+ 
+ class AStar():
+     def __init__(
+         self,
+         is_occ: np.ndarray,
+-        origin: tuple[float, float],
++        origin: Tuple[float, float],
+         resolution: float,
+         heuristic: Heuristic = "euclidean"
+     ) -> None:
+@@ -70,10 +70,10 @@ class AStar():
+     def xy_is_occupied(self, x: float, y: float) -> bool:
+         return self.point_is_occupied(*self.to_pt((x, y)))
+ 
+-    def to_pt(self, xy: tuple[float, float]) -> tuple[int, int]:
++    def to_pt(self, xy: Tuple[float, float]) -> Tuple[int, int]:
+         return self.get_map().to_pt(xy)
+ 
+-    def to_xy(self, pt: tuple[int, int]) -> tuple[float, float]:
++    def to_xy(self, pt: Tuple[int, int]) -> Tuple[float, float]:
+         return self.get_map().to_xy(pt)
+   
+     def get_map(self) -> Map:
+@@ -83,7 +83,7 @@ class AStar():
+             origin=self.origin,
+         )
+ 
+-    def compute_dis(self, a: tuple[int, int], b: tuple[int, int]):
++    def compute_dis(self, a: Tuple[int, int], b: Tuple[int, int]):
+         if self.heuristic == "manhattan":
+             dis = abs(a[0] - b[0]) + abs(a[1] - b[1])
+         if self.heuristic == "euclidean":
+@@ -96,7 +96,7 @@ class AStar():
+             dis = max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+         return dis
+ 
+-    def compute_obstacle_punishment(self, a: tuple[int, int], weight: int, avoid: int) -> float:
++    def compute_obstacle_punishment(self, a: Tuple[int, int], weight: int, avoid: int) -> float:
+         obstacle_punishment = 0
+         # it is a trick, if we compute euclidean dis between a and every obstacle,
+         # this single compute_obstacle_punishment will be O(n) complexity
+@@ -121,21 +121,21 @@ class AStar():
+                     obstacle_punishment = max((weight / max(obs_dis, 1)), obstacle_punishment)
+         return obstacle_punishment
+ 
+-    def compute_s1(self, a: tuple[int, int], obj: tuple[int, int]) -> float:
++    def compute_s1(self, a: Tuple[int, int], obj: Tuple[int, int]) -> float:
+         return self.compute_dis(a, obj)
+ 
+-    def compute_s2(self, a: tuple[int, int], obj: tuple[int, int], weight = 8, ideal_dis = 4) -> float:
++    def compute_s2(self, a: Tuple[int, int], obj: Tuple[int, int], weight = 8, ideal_dis = 4) -> float:
+         return weight * (4 - min(self.compute_dis(a, obj), 4))
+ 
+-    def compute_s3(self, a: tuple[int, int], weight = 8, avoid = 1) -> float:
++    def compute_s3(self, a: Tuple[int, int], weight = 8, avoid = 1) -> float:
+         return self.compute_obstacle_punishment(a, weight, avoid)
+ 
+     # A* heuristic
+-    def compute_heuristic(self, a: tuple[int, int], b: tuple[int, int], weight = 12, avoid = 3) -> float:
++    def compute_heuristic(self, a: Tuple[int, int], b: Tuple[int, int], weight = 12, avoid = 3) -> float:
+         return self.compute_dis(a, b) + weight * self.compute_obstacle_punishment(a, weight, avoid)\
+             + self.compute_obstacle_punishment(b, weight, avoid)
+ 
+-    def is_in_line_of_sight(self, start_pt: tuple[int, int], end_pt: tuple[int, int]) -> bool:
++    def is_in_line_of_sight(self, start_pt: Tuple[int, int], end_pt: Tuple[int, int]) -> bool:
+         """Checks if there is a line-of-sight between two points.
+ 
+         Implements using Bresenham's line algorithm.
+@@ -156,7 +156,7 @@ class AStar():
+                 start_pt, end_pt = end_pt, start_pt
+             for x in range(start_pt[0], end_pt[0] + 1):
+                 yf = start_pt[1] + (x - start_pt[0]) / dx * dy
+-                for y in list({math.floor(yf), math.ceil(yf)}):
++                for y in List({math.floor(yf), math.ceil(yf)}):
+                     if self.point_is_occupied(x, y):
+                         return False
+ 
+@@ -165,7 +165,7 @@ class AStar():
+                 start_pt, end_pt = end_pt, start_pt
+             for y in range(start_pt[1], end_pt[1] + 1):
+                 xf = start_pt[0] + (y - start_pt[1]) / dy * dx
+-                for x in list({math.floor(xf), math.ceil(xf)}):
++                for x in List({math.floor(xf), math.ceil(xf)}):
+                     if self.point_is_occupied(x, y):
+                         return False
+ 
+@@ -178,12 +178,12 @@ class AStar():
+             return False
+         return ((c[1] - b[1]) / (c[0] - b[0])) == ((b[1] - a[1]) / (b[0] - a[0]))
+ 
+-    def clean_path(self, path: list[tuple[int, int]]) -> list[tuple[int, int]]:
++    def clean_path(self, path: List[Tuple[int, int]]) -> List[Tuple[int, int]]:
+         """Cleans up the final path.
+ 
+         This implements a simple algorithm where, given some current position,
+         we find the last point in the path that is in line-of-sight, and then
+-        we set the current position to that point. This is repeated until we
++        we Set the current position to that point. This is repeated until we
+         reach the end of the path. This is not particularly efficient, but
+         it's simple and works well enough.
+ 
+@@ -207,7 +207,7 @@ class AStar():
+             i = j
+         return cleaned_path
+ 
+-    def get_unoccupied_neighbor(self, pt: tuple[int, int], goal_pt = None) -> tuple[int, int]:
++    def get_unoccupied_neighbor(self, pt: Tuple[int, int], goal_pt = None) -> Tuple[int, int]:
+         if not self.point_is_occupied(*pt):
+             return pt
+ 
+@@ -223,19 +223,19 @@ class AStar():
+                 return neighbor_pt
+         raise ValueError("The robot might stand on a non navigable point, so check obstacle map and restart roslaunch")
+ 
+-    def get_reachable_points(self, start_pt: tuple[int, int]) -> set[tuple[int, int]]:
++    def get_reachable_points(self, start_pt: Tuple[int, int]) -> Set[Tuple[int, int]]:
+         """Gets all reachable points from a given starting point.
+ 
+         Args:
+             start_pt: The starting point
+ 
+         Returns:
+-            The set of all reachable points
++            The Set of all reachable points
+         """
+ 
+         start_pt = self.get_unoccupied_neighbor(start_pt)
+ 
+-        reachable_points: set[tuple[int, int]] = set()
++        reachable_points: Set[Tuple[int, int]] = Set()
+         to_visit = [start_pt]
+         while to_visit:
+             pt = to_visit.pop()
+@@ -252,10 +252,10 @@ class AStar():
+ 
+     def run_astar(
+         self,
+-        start_xy: tuple[float, float],
+-        end_xy: tuple[float, float],
++        start_xy: Tuple[float, float],
++        end_xy: Tuple[float, float],
+         remove_line_of_sight_points: bool = True,
+-    ) -> list[tuple[float, float]]:
++    ) -> List[Tuple[float, float]]:
+ 
+         start_pt, end_pt = self.to_pt(start_xy), self.to_pt(end_xy)
+ 
+@@ -267,7 +267,7 @@ class AStar():
+         # Implements A* search.
+         q = [(0, start_pt)]
+         came_from: dict = {start_pt: None}
+-        cost_so_far: dict[tuple[int, int], float] = {start_pt: 0.0}
++        cost_so_far: dict[Tuple[int, int], float] = {start_pt: 0.0}
+         while q:
+             _, current = heapq.heappop(q)
+ 
+@@ -306,7 +306,7 @@ class AStar():
+         #return [start_xy] + [self.to_xy(pt) for pt in path[1:-1]] + [end_xy]
+         return [start_xy] + [self.to_xy(pt) for pt in path[1:]]
+ 
+-    def is_valid_starting_point(self, xy: tuple[float, float]) -> bool:
++    def is_valid_starting_point(self, xy: Tuple[float, float]) -> bool:
+         return not self.point_is_occupied(*self.to_pt(xy))
+ 
+ 
+@@ -340,10 +340,10 @@ class AStarPlanner:
+     
+     def plan(
+         self,
+-        start_xy: tuple[float, float],
+-        end_xy: tuple[float, float],
++        start_xy: Tuple[float, float],
++        end_xy: Tuple[float, float],
+         remove_line_of_sight_points: bool = True,
+-    ) -> list[tuple[float, float, float]]:
++    ) -> List[Tuple[float, float, float]]:
+         end_xy, end_theta = self.get_end_xy(start_xy, end_xy)
+         waypoints = self.astar.run_astar(
+             start_xy=start_xy,
+@@ -357,10 +357,10 @@ class AStarPlanner:
+         xyt_points.append((waypoints[-1][0], waypoints[-1][1], end_theta))
+         return xyt_points
+ 
+-    def get_end_xy(self, start_xy: tuple[float, float], end_xy: tuple[float, float]):
++    def get_end_xy(self, start_xy: Tuple[float, float], end_xy: Tuple[float, float]):
+         start_pt = self.astar.to_pt(start_xy)
+         reachable_pts = self.astar.get_reachable_points(start_pt)
+-        reachable_pts = list(reachable_pts)
++        reachable_pts = List(reachable_pts)
+         end_pt = self.astar.to_pt(end_xy)
+         # 0.3 and 0.4 are hardcoded as described in OK-Robot paper
+         avoid = math.ceil((0.3 - self.occ_avoid_radius) / self.resolution)
+@@ -379,7 +379,7 @@ class AStarPlanner:
+ 
+         return (float(x), float(y)), float(theta)
+ 
+-    def is_valid_starting_point(self, xy: tuple[float, float]) -> bool:
++    def is_valid_starting_point(self, xy: Tuple[float, float]) -> bool:
+         return self.astar.is_valid_starting_point(xy)
+    
+     def compute_theta(self, cur_x, cur_y, end_x, end_y):
+diff --git a/dovsg/navigation/map.py b/dovsg/navigation/map.py
+index b92fe33..1d058eb 100644
+--- a/dovsg/navigation/map.py
++++ b/dovsg/navigation/map.py
+@@ -1,20 +1,21 @@
+ from dataclasses import dataclass
+ import numpy as np
++from typing import Tuple
+ 
+ @dataclass
+ class Map:
+     grid: np.ndarray
+     resolution: float
+-    origin: tuple[float, float]
+-    def to_pt(self, xy: tuple[float, float]) -> tuple[int, int]:
++    origin: Tuple[float, float]
++    def to_pt(self, xy: Tuple[float, float]) -> Tuple[int, int]:
+         return (
+             int((xy[0] - self.origin[0]) / self.resolution + 0.5),
+             int((xy[1] - self.origin[1]) / self.resolution + 0.5),
+         )
+-    def to_xy(self, pt: tuple[int, int]) -> tuple[float, float]:
++    def to_xy(self, pt: Tuple[int, int]) -> Tuple[float, float]:
+         return (
+             pt[0] * self.resolution + self.origin[0],
+             pt[1] * self.resolution + self.origin[1],
+         )
+-    def is_occupied(self, pt: tuple[int, int]) -> bool:
++    def is_occupied(self, pt: Tuple[int, int]) -> bool:
+         return bool(self.grid[pt[1], pt[0]])
+\ No newline at end of file

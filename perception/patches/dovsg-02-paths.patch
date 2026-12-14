@@ -1,0 +1,95 @@
+diff --git a/dovsg/utils/utils.py b/dovsg/utils/utils.py
+index 01d62c0..075a0a4 100644
+--- a/dovsg/utils/utils.py
++++ b/dovsg/utils/utils.py
+@@ -20,15 +20,14 @@ T_cam_in_end[:3, :3] = R.from_quat(CAM_IN_END_Quaternion).as_matrix()
+ T_cam_in_end[:3, 3] = CAM_IN_END_Translation
+ 
+ 
+-WH = [1280, 720]  #  [640, 480]
+-
++WH = [848,480]  # [1280, 720] # [640, 480]
+ DEPTH_MIN = 0 # 0.2
+ DEPTH_MAX = 2  # 2
+ 
+ DEPTH_SCALE = 1000
+ FPS = 30
+ 
+-AGV_IP = "192.168.188.168"
++AGV_IP = ""
+ AGV_PORT = 9090
+ ROT2AGV_OFFSET_X = 0.11
+ ROT2AGV_ROTATION_ANGLE = 135
+@@ -42,28 +41,63 @@ CROP_INFO = {
+     "right": 600
+ }
+ 
+-RECORDER_DIR = Path("data_example")
++
++################## machine profiles ##################
++# 머신별 체크포인트/데이터 루트. 환경변수 DOVSG_MACHINE 으로 선택 (없으면 "default")
++#   예) conda env config vars set DOVSG_MACHINE=<name>  (conda 환경 활성화 시 자동 적용)
++# 개별 경로는 DOVSG_CHECKPOINT_DIR / DOVSG_RECORDER_DIR 로 덮어쓸 수 있음 (프로파일보다 우선)
++MACHINE_PROFILES = {
++    # Thor / Orin / docker: 루트에 /checkpoints, /dovsg_data
++    "default": {
++        "checkpoint_dir": "/checkpoints",
++        "recorder_dir": "/dovsg_data",
++    },
++    # 워크스테이션 예시 (홈 아래 Workspace)
++    "workstation": {
++        "checkpoint_dir": os.path.expanduser("~/Workspace/checkpoints"),
++        "recorder_dir": os.path.expanduser("~/Workspace/dovsg_data"),
++    },
++}
++
++MACHINE = os.environ.get("DOVSG_MACHINE", "default")
++if MACHINE not in MACHINE_PROFILES:
++    raise ValueError(f"Unknown DOVSG_MACHINE '{MACHINE}' (expected one of {list(MACHINE_PROFILES)})")
++_profile = MACHINE_PROFILES[MACHINE]
++
++CHECKPOINT_DIR = Path(os.environ.get("DOVSG_CHECKPOINT_DIR", _profile["checkpoint_dir"]))
++RECORDER_DIR = Path(os.environ.get("DOVSG_RECORDER_DIR", _profile["recorder_dir"]))
++
++################## checkpoint paths ##################
+ 
+ # sam2
+-sam2_checkpoint_path = "checkpoints/segment-anything-2/sam2_hiera_large.pt"
++sam2_checkpoint_path = str(CHECKPOINT_DIR / "segment-anything-2/sam2_hiera_large.pt")
+ sam2_model_cfg_path = "../sam2_configs/sam2_hiera_l.yaml"
+ 
++# sam3
++# None: HuggingFace에서 자동 다운로드 (사전에 `hf auth login` 필요)
++sam3_checkpoint_path = str(CHECKPOINT_DIR / "segment-anything-3/sam3.pt")
++
++# depth anything 3
++# HuggingFace repo ID 또는 로컬 경로. None이면 'depth-anything/DA3METRIC-LARGE' 사용.
++da3_model_path = None
++
+ # groundingdino
+-grounding_dino_config_path = "checkpoints/GroundingDINO/GroundingDINO_SwinT_OGC.py"
+-grounding_dino_checkpoint_path = "checkpoints/GroundingDINO/groundingdino_swint_ogc.pth"
++grounding_dino_config_path = str(CHECKPOINT_DIR / "GroundingDINO/GroundingDINO_SwinT_OGC.py")
++grounding_dino_checkpoint_path = str(CHECKPOINT_DIR / "GroundingDINO/groundingdino_swint_ogc.pth")
+ 
+ # ram
+-ram_checkpoint_path = "checkpoints/recognize_anything/ram_swin_large_14m.pth"
++ram_checkpoint_path = str(CHECKPOINT_DIR / "recognize_anything/ram_swin_large_14m.pth")
+ 
+ # clip
+ clip_model_name = "ViT-H-14"
+-clip_checkpoint_path = "checkpoints/CLIP-ViT-H-14-laion2B-s32B-b79K/open_clip_pytorch_model.bin"
++clip_checkpoint_path = str(CHECKPOINT_DIR / "CLIP-ViT-H-14-laion2B-s32B-b79K/open_clip_pytorch_model.bin")
+ 
+ # anygrasp
+-anygrasp_checkpoint_path = "checkpoints/anygrasp/checkpoint_detection.tar"
++anygrasp_checkpoint_path = str(CHECKPOINT_DIR / "anygrasp/checkpoint_detection.tar")
+ 
+-#
+-bert_base_uncased_path = "checkpoints/bert-base-uncased"
++# bert (GroundingDINO text encoder). GroundingDINO 의 get_tokenlizer 가 DOVSG_BERT_PATH 를 읽음
++bert_base_uncased_path = str(CHECKPOINT_DIR / "bert-base-uncased")
++os.environ.setdefault("DOVSG_BERT_PATH", bert_base_uncased_path)
+ 
+ # ROBOT_IP = "192.168.188.6"
+ # LOOP_SCENE_ID = "10177"

@@ -22,7 +22,7 @@ builds a 3D scene graph, detects what changed, and plans tasks to restore the sc
 setup/        environment setup for Jetson Thor
 third_party/  upstream repos and patches
 ros/          ROS 1 (Noetic) packages: SLAM, navigation, drivers
-perception/   DovSG-based scene graph and online edge/device nodes
+perception/   DovSG patches and additions: scene graph, change detection, edge/device nodes
 docs/         architecture and usage
 ```
 

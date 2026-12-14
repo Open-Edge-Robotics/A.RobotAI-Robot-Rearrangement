@@ -13,25 +13,35 @@ repositories:
     type: git
     url: https://github.com/hrnr/m-explore.git
     version: 712bdd41027b645c9c876a4c0071478f090825ea  # 2.1.4
-  # DovSG perception models
-  perception/third_party/GroundingDINO:
+  # DovSG and the model repos it expects under third_party/ (pins = DovSG's submodule commits)
+  perception/DovSG:
+    type: git
+    url: https://github.com/BJHYZJ/DovSG.git
+    version: b355987a1ca586f7756f025820fddc24166d75af
+  perception/DovSG/third_party/GroundingDINO:
     type: git
     url: https://github.com/IDEA-Research/GroundingDINO.git
-  perception/third_party/segment-anything-2:
+    version: 856dde20aee659246248e20734ef9ba5214f5e44
+  perception/DovSG/third_party/segment-anything-2:
     type: git
     url: https://github.com/facebookresearch/sam2.git
-  perception/third_party/sam3:
-    type: git
-    url: https://github.com/facebookresearch/sam3.git
-  perception/third_party/recognize-anything:
+    version: 7e1596c0b6462eb1d1ba7e1492430fed95023598
+  perception/DovSG/third_party/recognize-anything:
     type: git
     url: https://github.com/xinyu1205/recognize-anything.git
-  perception/third_party/LightGlue:
+    version: 88c2b0ca13e38cca6655f83ad0185271167dbcbf
+  perception/DovSG/third_party/LightGlue:
     type: git
     url: https://github.com/cvg/LightGlue.git
-  perception/third_party/DROID-SLAM:
+    version: edb2b838efb2ecfe3f88097c5fad9887d95aedad
+  perception/DovSG/third_party/DROID-SLAM:
     type: git
     url: https://github.com/princeton-vl/DROID-SLAM.git
-  perception/third_party/pytorch3d:
+    version: 8016d2b9b72b101a3e9ac804ebf20b4c654dc291
+  perception/DovSG/third_party/pytorch3d:
     type: git
     url: https://github.com/facebookresearch/pytorch3d.git
+    version: 05cbea115acbbcbea77999c03d55155b23479991
+  perception/DovSG/third_party/sam3:
+    type: git
+    url: https://github.com/facebookresearch/sam3.git
