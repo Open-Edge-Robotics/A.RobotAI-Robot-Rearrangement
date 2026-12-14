@@ -35,6 +35,15 @@
         <arg name="start_yaw" value="$(arg map_start_yaw)"/>
     </include>
 
+    <!-- mapping -> localization switch: saves the map, restarts slam_toolbox in localization mode at the
+         same pose. Triggered by /pipeline_transition -4 (home arrival) or rosservice call /slam_localization_switch/trigger.
+         Status: /slam_switch/status -->
+    <arg name="localization_switch" default="false"/>
+    <node if="$(eval localization_switch and not localization)" pkg="my_robot_slam"
+          type="slam_localization_switch.py" name="slam_localization_switch" output="screen">
+        <param name="map_dir" value="$(optenv SLAM_DATA_ROOT /slam_map_data)/maps"/>
+    </node>
+
     <group if="$(arg record_bag)">
         <!-- republishes map->odom as /slam/map_to_odom and map->base_link as /slam/map_pose -->
         <node pkg="my_robot_slam" type="map_odom_relay.py" name="map_odom_relay" output="screen"/>
