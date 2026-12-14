@@ -1,0 +1,128 @@
+diff --git a/explore/include/explore/explore.h b/explore/include/explore/explore.h
+index 52cdbcf..0d92e21 100644
+--- a/explore/include/explore/explore.h
++++ b/explore/include/explore/explore.h
+@@ -101,12 +101,15 @@ private:
+   geometry_msgs::Point prev_goal_;
+   double prev_distance_;
+   ros::Time last_progress_;
++  ros::Time goal_reached_time_;
+   size_t last_markers_count_;
+ 
+   // parameters
+   double planner_frequency_;
+   double potential_scale_, orientation_scale_, gain_scale_;
++  double goal_hysteresis_;
+   ros::Duration progress_timeout_;
++  ros::Duration goal_reached_grace_;
+   bool visualize_;
+ };
+ }
+diff --git a/explore/src/explore.cpp b/explore/src/explore.cpp
+index a577fd8..7f647d8 100644
+--- a/explore/src/explore.cpp
++++ b/explore/src/explore.cpp
+@@ -37,17 +37,10 @@
+ 
+ #include <explore/explore.h>
+ 
++#include <cmath>
++#include <limits>
+ #include <thread>
+ 
+-inline static bool operator==(const geometry_msgs::Point& one,
+-                              const geometry_msgs::Point& two)
+-{
+-  double dx = one.x - two.x;
+-  double dy = one.y - two.y;
+-  double dist = sqrt(dx * dx + dy * dy);
+-  return dist < 0.01;
+-}
+-
+ namespace explore
+ {
+ Explore::Explore()
+@@ -68,6 +61,14 @@ Explore::Explore()
+   private_nh_.param("orientation_scale", orientation_scale_, 0.0);
+   private_nh_.param("gain_scale", gain_scale_, 1.0);
+   private_nh_.param("min_frontier_size", min_frontier_size, 0.5);
++  // Treat the frontier as the same goal while its centroid stays within this distance [m] of the
++  // last goal (map updates moved it a few cm each time -> new goal -> new plan -> weaving).
++  private_nh_.param("goal_hysteresis", goal_hysteresis_, 0.5);
++  // Blacklist a frontier that is still there this long [s] after reaching it (lets the map update first).
++  double reached_grace;
++  private_nh_.param("goal_reached_grace", reached_grace, 3.0);
++  goal_reached_grace_ = ros::Duration(reached_grace);
++  prev_goal_.x = prev_goal_.y = std::numeric_limits<double>::quiet_NaN();
+ 
+   search_ = frontier_exploration::FrontierSearch(costmap_client_.getCostmap(),
+                                                  potential_scale_, gain_scale_,
+@@ -209,8 +210,32 @@ void Explore::makePlan()
+   }
+   geometry_msgs::Point target_position = frontier->centroid;
+ 
++  // Same goal if within goal_hysteresis_ of the last one (was a 1 cm comparison).
++  bool same_goal = std::hypot(target_position.x - prev_goal_.x,
++                              target_position.y - prev_goal_.y) < goal_hysteresis_;
++  if (same_goal) {
++    auto state = move_base_client_.getState();
++    if (state == actionlib::SimpleClientGoalState::SUCCEEDED) {
++      // reached, and the frontier survived a map update: it cannot be uncovered from here
++      if (ros::Time::now() - goal_reached_time_ < goal_reached_grace_) {
++        return;
++      }
++      frontier_blacklist_.push_back(frontier->centroid);
++      ROS_DEBUG("Frontier remains after reaching goal, adding to black list");
++      makePlan();
++      return;
++    }
++    if (state == actionlib::SimpleClientGoalState::ABORTED ||
++        state == actionlib::SimpleClientGoalState::REJECTED ||
++        state == actionlib::SimpleClientGoalState::LOST) {
++      same_goal = false;  // resend failed goals with the new centroid
++    } else {
++      // still active, or preempted by another node (e.g. an RViz goal): do not override
++      target_position = prev_goal_;
++    }
++  }
++
+   // time out if we are not making any progress
+-  bool same_goal = prev_goal_ == target_position;
+   prev_goal_ = target_position;
+   if (!same_goal || prev_distance_ > frontier->min_distance) {
+     // we have different goal or we made some progress
+@@ -219,7 +244,9 @@ void Explore::makePlan()
+   }
+   // black list if we've made no progress for a long time
+   if (ros::Time::now() - last_progress_ > progress_timeout_) {
++    // also blacklist the centroid: the target may have been pinned to the previous goal
+     frontier_blacklist_.push_back(target_position);
++    frontier_blacklist_.push_back(frontier->centroid);
+     ROS_DEBUG("Adding current goal to black list");
+     makePlan();
+     return;
+@@ -231,9 +258,13 @@ void Explore::makePlan()
+   }
+ 
+   // send goal to move_base if we have something new to pursue
++  // goal yaw = direction of travel (yaw 0 made the robot turn to map +x on arrival)
++  double yaw = std::atan2(target_position.y - pose.position.y,
++                          target_position.x - pose.position.x);
+   move_base_msgs::MoveBaseGoal goal;
+   goal.target_pose.pose.position = target_position;
+-  goal.target_pose.pose.orientation.w = 1.;
++  goal.target_pose.pose.orientation.z = std::sin(yaw / 2);
++  goal.target_pose.pose.orientation.w = std::cos(yaw / 2);
+   goal.target_pose.header.frame_id = costmap_client_.getGlobalFrameID();
+   goal.target_pose.header.stamp = ros::Time::now();
+   move_base_client_.sendGoal(
+@@ -266,6 +297,9 @@ void Explore::reachedGoal(const actionlib::SimpleClientGoalState& status,
+                           const geometry_msgs::Point& frontier_goal)
+ {
+   ROS_DEBUG("Reached goal with status: %s", status.toString().c_str());
++  if (status == actionlib::SimpleClientGoalState::SUCCEEDED) {
++    goal_reached_time_ = ros::Time::now();
++  }
+   if (status == actionlib::SimpleClientGoalState::ABORTED) {
+     frontier_blacklist_.push_back(frontier_goal);
+     ROS_DEBUG("Adding current goal to black list");

@@ -9,6 +9,10 @@ repositories:
     type: git
     url: https://github.com/agilexrobotics/ugv_sdk.git
     version: c2f2aa09ff64b452f64a637dd3e0e17ac734751f
+  ros/m-explore:
+    type: git
+    url: https://github.com/hrnr/m-explore.git
+    version: 712bdd41027b645c9c876a4c0071478f090825ea  # 2.1.4
   # DovSG perception models
   perception/third_party/GroundingDINO:
     type: git

@@ -1,0 +1,27 @@
+<launch>
+    <!-- Autonomous exploration: a 360 deg in-place scan (init_scan), then frontier exploration
+         (explore_lite with third_party/patches/m-explore-goal-hysteresis.patch). Needs navigation.launch. -->
+    <param name="/exploration_active" value="false"/>
+
+    <node pkg="my_robot_slam" type="init_scan.py" name="auto_init_scan" output="screen"/>
+
+    <!-- starts explore_lite once init_scan sets /exploration_active -->
+    <node pkg="my_robot_slam" type="explore_launcher.py" name="explore_launcher" output="screen">
+        <param name="robot_base_frame" value="base_link"/>
+        <param name="costmap_topic" value="move_base/global_costmap/costmap"/>
+        <param name="costmap_updates_topic" value="move_base/global_costmap/costmap_updates"/>
+        <param name="visualize" value="true"/>
+        <!-- re-evaluate a bit slower than SLAM map updates (2 s), or the goal keeps switching -->
+        <param name="planner_frequency" value="0.33"/>
+        <param name="progress_timeout" value="45.0"/>
+        <!-- frontier cost = 0.05 * potential * distance - gain * size. 0.2/5.0 ignored distance and chased
+             the largest frontier, flipping left/right on every map update; 3.0/1.0 = package default -->
+        <param name="potential_scale" value="3.0"/>
+        <param name="orientation_scale" value="0.0"/>
+        <param name="gain_scale" value="1.0"/>
+        <param name="goal_hysteresis" value="0.5"/>
+        <param name="goal_reached_grace" value="3.0"/>
+        <param name="transform_tolerance" value="0.5"/>
+        <param name="min_frontier_size" value="1.0"/>
+    </node>
+</launch>

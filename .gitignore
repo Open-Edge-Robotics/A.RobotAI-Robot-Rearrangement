@@ -26,4 +26,5 @@ data/
 # Fetched by vcs import (third_party/upstream.repos)
 ros/tracer_ros/
 ros/ugv_sdk/
+ros/m-explore/
 perception/third_party/
