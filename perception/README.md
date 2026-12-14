@@ -28,3 +28,17 @@ Environment: `setup/envs/dov.yml`, `setup/envs/dovsg_activate.sh`.
 ```bash
 python demo_ros_split_automatic.py --data-dir $SLAM_DATA_ROOT/run1
 ```
+
+## Online (robot + edge server)
+
+The robot streams frames to an edge GPU server over ZMQ (`online/protocol.py`, ports 5560/5561);
+the edge builds the scene graphs while the robot is still scanning and sends the tasks back.
+
+```bash
+python online/edge_node.py                                   # edge server
+python online/device_node.py --edge <edge-ip> _output_dir:=$RUN   # robot
+python online/replay_device.py --run-dir $RUN --edge <edge-ip>    # replay a recorded run
+```
+
+`--task towel` exports towel pick-up tasks instead (`online/towel_tasks.py`).
+Without the coverage node, stop recording with `q` + Enter or `/dovsg_online/stop_capture`.
