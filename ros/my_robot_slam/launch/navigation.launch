@@ -1,6 +1,8 @@
 <launch>
-    <!-- move_base on the SLAM map: navfn global planner, DWA local planner. -->
-    <arg name="local_planner" default="dwa"/>
+    <!-- move_base on the SLAM map: navfn global planner.
+         local_planner:=pursuit  pursuit_local_planner (straight, smooth driving between waypoints)
+         local_planner:=dwa      dwa_local_planner -->
+    <arg name="local_planner" default="pursuit"/>
     <!-- smoother:=true: move_base -> /cmd_vel_nav -> nav_cmd_smoother -> /cmd_vel -->
     <arg name="smoother" default="true"/>
     <arg name="cmd_vel_topic" value="$(eval '/cmd_vel_nav' if smoother else '/cmd_vel')"/>
@@ -28,6 +30,8 @@
         <rosparam file="$(find my_robot_slam)/config/global_costmap_params.yaml" command="load" ns="global_costmap"/>
 
         <param name="base_global_planner" value="navfn/NavfnROS"/>
+        <rosparam file="$(find my_robot_slam)/config/pursuit_local_planner_params.yaml" command="load"/>
+        <param name="base_local_planner" value="pursuit_local_planner/PursuitPlannerROS" if="$(eval local_planner == 'pursuit')"/>
         <param name="base_local_planner" value="dwa_local_planner/DWAPlannerROS" if="$(eval local_planner == 'dwa')"/>
         <remap from="cmd_vel" to="$(arg cmd_vel_topic)"/>
 

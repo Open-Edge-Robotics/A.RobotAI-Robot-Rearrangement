@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.5)
+project(pursuit_local_planner)
+add_compile_options(-std=c++17 -O2)
+find_package(catkin REQUIRED COMPONENTS roscpp nav_core costmap_2d pluginlib nav_msgs geometry_msgs std_msgs tf2_ros)
+catkin_package(LIBRARIES pursuit_local_planner
+               CATKIN_DEPENDS roscpp nav_core costmap_2d pluginlib nav_msgs geometry_msgs std_msgs tf2_ros)
+include_directories(${catkin_INCLUDE_DIRS})
+add_library(pursuit_local_planner src/pursuit_local_planner.cpp)
+target_link_libraries(pursuit_local_planner ${catkin_LIBRARIES})
+add_dependencies(pursuit_local_planner ${catkin_EXPORTED_TARGETS})
+install(TARGETS pursuit_local_planner LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION})
+install(FILES plp_plugin.xml DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})

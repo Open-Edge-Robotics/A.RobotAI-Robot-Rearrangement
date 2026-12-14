@@ -1,0 +1,6 @@
+<library path="lib/libpursuit_local_planner">
+  <class name="pursuit_local_planner/PursuitPlannerROS" type="pursuit_local_planner::PursuitPlannerROS"
+         base_class_type="nav_core::BaseLocalPlanner">
+    <description>Rotate-then-drive pure pursuit toward the farthest line-of-sight point of the global plan</description>
+  </class>
+</library>

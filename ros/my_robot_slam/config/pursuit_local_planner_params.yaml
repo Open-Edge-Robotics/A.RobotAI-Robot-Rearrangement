@@ -1,0 +1,36 @@
+# pursuit_local_planner (2026-11-30) — 다음 waypoint 까지 일직선·부드럽게 가는 local planner.
+#   DWA 는 매 주기 (v, w) 후보를 새로 골라서 방향을 유지하는 힘이 없음 → 경로 좌우로 흔들림.
+#   이 planner 는 후보 샘플링 없이
+#     1) carrot = 전역 경로 위에서 로봇이 직선으로 갈 수 있는(외곽 + los_margin 이 local costmap 에서 비어 있는) 가장 먼 점
+#        (lookahead_max 까지). 앞이 비었으면 goal 자체 → waypoint 까지 직선 하나
+#     2) carrot 이 정면에서 많이 벗어나면 제자리 회전 (정지 중 rotate_start, 주행 중 rotate_enter 초과 → rotate_exit 미만까지)
+#     3) pure pursuit: w = v * 2 sin(a) / L  (로봇 자세에 대해 연속 → 좌우 뒤집힘 없음)
+#     4) goal 도착 후 goal yaw 로 회전
+#   매 명령은 실제 footprint 로 sim_time 앞까지 충돌 검사, 막히면 경로 위 carrot → 느린 우회 호 → 실패 반환(move_base 재계획/recovery)
+#   끄기: roslaunch ... local_planner:=dwa
+PursuitPlannerROS:
+  max_vel_x: 0.22              # DWA 와 같음
+  min_vel_x: 0.10              # Tracer 데드밴드 경계
+  max_vel_theta: 0.35          # 제자리 회전
+  min_in_place_vel_theta: 0.30 # Tracer 회전 데드밴드 경계
+  max_drive_vel_theta: 0.25    # 주행 중 |w| 상한
+  lookahead_min: 0.6           # 직선 시야가 없을 때 경로 위 carrot 거리
+  lookahead_max: 2.5           # 직선 시야를 찾는 최대 거리 (local costmap 6 m 창 안)
+  lookahead_curv: 1.0          # pursuit 길이 상한: 작을수록 carrot 쪽으로 빨리 돌아섬, 클수록 완만
+  los_margin: 0.05             # 직선 시야 판정 때 footprint 를 이만큼 키움 (12/01: 0.10 → 0.05, 장애물 옆을 더 붙어서 지나가게)
+  use_los: true                # false = 항상 경로 위 lookahead_min 점 추종 (경로 모양 그대로)
+  rotate_start: 0.20           # [rad] 정지 상태에서 이보다 틀어져 있으면 먼저 제자리 회전
+  rotate_enter: 0.60           # [rad] 주행 중에는 이보다 클 때만 멈춰서 회전
+  rotate_exit: 0.08            # [rad]
+  xy_goal_tolerance: 0.15
+  yaw_goal_tolerance: 0.15
+  goal_decel: 0.15             # goal 앞 감속 [m/s^2]
+  sim_time: 1.5                # 충돌 검사 예측 시간 [s] (12/01~: 고정 호가 아니라 pursuit 를 그대로 굴려서 검사)
+  carrot_switch: 0.5           # 12/01: 지금 carrot 이 직선으로 갈 수 있으면 유지, 새 carrot 이 이만큼 [m] 더 멀 때만 교체
+                               #   (예전: 매 주기 새로 골라 LOS ↔ 경로 ↔ 회피를 76회/분 오가며 좌우로 흔들림)
+  # 12/01 실로봇 측정 (teach_path.bag 15:30): 주행 중 Tracer 회전이 명령보다 0.75 s 늦고 1.2배(작은 w 는 1.4~1.9배) 큼
+  #   → 예측한 궤적과 실제가 수 cm 어긋남. 장애물에 더 붙게 하면서도 안 닿게 아래 3개로 보정
+  collision_margin: 0.05       # 주행 충돌 검사 때 footprint 를 이만큼 키움 [m] (제자리 회전·탈출 동작은 0)
+  latency: 0.5                 # 주행 충돌 검사를 '이미 보낸 명령으로 이 시간 [s] 뒤 위치'에서 시작
+  drive_w_gain: 1.2            # 주행 중 보내는 w = 원하는 w / 1.2 (Tracer 과회전 보정). 1.0 = 보정 없음
+  rot_latency: 0.4              # 제자리 회전: '지금 방향 + w × 0.4 s' 가 맞으면 미리 멈춤 (최소 0.30 rad/s 회전 + 지연으로 넘어갔다 되돌아오는 진동 방지)
