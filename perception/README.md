@@ -19,3 +19,12 @@ cp -r ../overlay/. .
 | `dovsg-05-controller.patch` | controller hooks for change detection v2 (`overlay/dovsg/change_detection_v2.py`, `overlay/docs/change_detection_v2.md`) |
 
 Environment: `setup/envs/dov.yml`, `setup/envs/dovsg_activate.sh`.
+
+## Pipeline
+
+`overlay/demo_ros_split_automatic.py` builds the initial and changed scene graphs from a run recorded by
+`ros/my_robot_slam/scripts/build_slam_map.py` and writes the rearrangement tasks.
+
+```bash
+python demo_ros_split_automatic.py --data-dir $SLAM_DATA_ROOT/run1
+```
