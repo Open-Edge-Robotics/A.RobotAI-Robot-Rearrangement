@@ -26,4 +26,9 @@
   <exec_depend>xsens_imu</exec_depend>
   <exec_depend>tracer_msgs</exec_depend>
   <exec_depend>rosbag</exec_depend>
+  <exec_depend>move_base</exec_depend>
+  <exec_depend>navfn</exec_depend>
+  <exec_depend>dwa_local_planner</exec_depend>
+  <exec_depend>actionlib</exec_depend>
+  <exec_depend>move_base_msgs</exec_depend>
 </package>

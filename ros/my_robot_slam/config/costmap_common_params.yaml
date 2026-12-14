@@ -1,0 +1,65 @@
+# =============================================================
+# Costmap 공통 파라미터
+# =============================================================
+
+# footprint: [[0.55, -0.5], [0.55, 0.5], [-0.4, 0.4], [-0.4, -0.4]]
+# footprint_padding: 0.03
+footprint: [[0.55, -0.45], [0.55, 0.45], [-0.45, 0.45], [-0.45, -0.45]]
+footprint_padding: 0.02   # 0.15 → 0.05 → 0.02 : 벽/장애물 근접 허용 (충돌 판정은 local costmap 장애물로 확실히)
+
+# obstacle_layer:
+#   enabled: true
+#   obstacle_range: 10.0
+#   raytrace_range: 11.0
+#   observation_sources: laser_scan_sensor
+#   laser_scan_sensor:
+#     sensor_frame: base_link
+#     data_type: LaserScan
+#     topic: /scan
+#     marking: true
+#     clearing: true
+#     inf_is_valid: true
+#     observation_persistence: 1.5   # ★ 후방 잔상 1.5초 후 자동 소멸
+#     expected_update_rate: 0.3
+#     min_obstacle_height: 0.10
+#     max_obstacle_height: 0.6 
+
+# inflation_layer:
+#   enabled: true
+#   cost_scaling_factor: 3.0    # 5.0 -> 15.0 (파란색 영역 최소화)
+#   inflation_radius: 0.6         # 0.8 -> 0.7 (인플레이션 범위 축소)
+
+obstacle_layer:
+  enabled: true
+  obstacle_range: 12.0
+  raytrace_range: 15.0
+  observation_sources: laser_scan_sensor
+  laser_scan_sensor:
+    sensor_frame: base_link
+    data_type: LaserScan
+    topic: /scan
+    marking: true
+    clearing: true
+    inf_is_valid: true
+    # ★ 0.05 → 0.0 : 0.05 는 '스캔 시각이 50 ms 넘게 지난 관측은 버림' 이라, Velodyne(1회전 100 ms)
+    #   → pointcloud_to_laserscan → costmap 지연이 80 ms 만 돼도 장애물이 하나도 안 찍힘 (오프라인 재현 확인).
+    #   0.0 = 지연과 무관하게 '가장 최근 스캔 1개만' 사용 → 후방 잔상도 쌓이지 않음
+    observation_persistence: 0.0
+    expected_update_rate: 0.3
+    # ★ /scan 은 base_link 평면(z=0)으로 나오므로 0 을 포함해야 함.
+    #   0.05 였을 때는 모든 점이 걸러져 local costmap 에 장애물이 전혀 안 찍혔음.
+    #   실제 높이 필터는 pointcloud_to_laserscan(min/max_height 0.15~1.0m)에서 처리.
+    min_obstacle_height: -0.10
+    max_obstacle_height: 1.20
+
+inflation_layer:
+  enabled: true
+  # 1.2/5.0 → 0.8/10.0 → 0.75/15.0 → 0.75/25.0 : 벽 근처 비용을 더 짧고 가파르게
+  #   cost = 252·exp(−s·(d − 0.47)), d = 중심~장애물 거리, 0.47 = 내접 반경(0.45 + padding)
+  #   d(옆면 간격)   0.55(10cm)  0.60(15cm)  0.65(20cm)
+  #   s = 15          76          36          17
+  #   s = 25          34          10           3
+  #   → 전역 경로가 중심 0.55~0.6 m(옆면 10~15 cm)까지 붙음 (이전 0.6~0.7 m)
+  # inflation_radius 는 외접 반경(약 0.74m) 이상으로 유지 (회전 시 모서리 고려)
+  inflation_radius: 0.75
+  cost_scaling_factor: 25.0

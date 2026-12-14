@@ -1,0 +1,53 @@
+# Global Costmap 파라미터 (네임스페이스 수정 완료)
+
+# global_frame: map
+# robot_base_frame: base_link
+
+# update_frequency: 5.0
+# publish_frequency: 1.0
+# transform_tolerance: 0.5
+
+# # 동적 SLAM을 위한 핵심 설정
+# static_map: false
+# rolling_window: true
+
+# plugins:
+#   - {name: obstacle_layer,  type: "costmap_2d::ObstacleLayer"}
+#   - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+
+# global_costmap_params.yaml
+# 최적화된 글로벌 코스트맵 설정
+
+global_frame: map
+robot_base_frame: base_link
+
+update_frequency: 3.0  # 1.0 → 3.0 : 새 장애물/SLAM 맵 변화를 전역 경로에 빨리 반영 (planner_frequency 와 맞춤)
+publish_frequency: 2.0 # 1.0 → 2.0 : explore_lite 가 보는 costmap 갱신 주기
+transform_tolerance: 0.5
+
+# SLAM 맵 기반 전역 경로 계획을 위한 설정
+static_map: true
+rolling_window: false
+
+track_unknown_space: true
+
+# Static Layer 설정 - unknown 영역 추적 활성화
+static_layer:
+  subscribe_to_updates: true
+  track_unknown_space: true
+  lethal_cost_threshold: 100
+
+plugins:
+  - {name: static_layer,    type: "costmap_2d::StaticLayer"}
+  - {name: obstacle_layer,  type: "costmap_2d::ObstacleLayer"}
+  - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+
+
+# 2026-12-01: 전역 경로(navfn)가 장애물에서 너무 멀리 돌아감 → inflation 0.75 → 0.55 (전역 costmap 만).
+#   12/01 주행: 경로가 벽에서 p10 0.67 m / 로봇 중심은 최소 0.64 m 까지만 접근 (footprint 반폭 0.47 → 옆 여유 ≥ 0.17 m).
+#   inflation 0.75 의 0.47~0.65 m 띠(비용 252→~3)를 navfn 이 피해서 생긴 여유. 0.55 면 띠가 0.47~0.55 m 로 줄어 ~0.1 m 더 붙음.
+#   충돌 판정은 그대로: pursuit 는 실제 footprint 를 local costmap 장애물 칸으로 검사 (inflation 과 무관).
+#   되돌리기: 아래 3줄 삭제 (common 의 0.75 로 복귀)
+inflation_layer:
+  inflation_radius: 0.55
+  cost_scaling_factor: 25.0

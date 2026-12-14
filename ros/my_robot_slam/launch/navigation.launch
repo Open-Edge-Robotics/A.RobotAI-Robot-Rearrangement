@@ -1,0 +1,38 @@
+<launch>
+    <!-- move_base on the SLAM map: navfn global planner, DWA local planner. -->
+    <arg name="local_planner" default="dwa"/>
+    <arg name="cmd_vel_topic" default="/cmd_vel"/>
+
+    <!-- /odom_dwa: /odom with the twist replaced by the last command, so DWA plans from what was sent
+         instead of the noisy Tracer velocity feedback (which made it weave left and right) -->
+    <node pkg="my_robot_slam" type="dwa_odom_filter.py" name="dwa_odom_filter" output="screen"/>
+
+    <node pkg="move_base" type="move_base" respawn="false" name="move_base" output="screen">
+        <rosparam file="$(find my_robot_slam)/config/dwa_local_planner_params.yaml" command="load"/>
+        <rosparam file="$(find my_robot_slam)/config/costmap_common_params.yaml" command="load" ns="global_costmap"/>
+        <rosparam file="$(find my_robot_slam)/config/costmap_common_params.yaml" command="load" ns="local_costmap"/>
+        <rosparam file="$(find my_robot_slam)/config/local_costmap_params.yaml" command="load" ns="local_costmap"/>
+        <rosparam file="$(find my_robot_slam)/config/global_costmap_params.yaml" command="load" ns="global_costmap"/>
+
+        <param name="base_global_planner" value="navfn/NavfnROS"/>
+        <param name="base_local_planner" value="dwa_local_planner/DWAPlannerROS" if="$(eval local_planner == 'dwa')"/>
+        <remap from="cmd_vel" to="$(arg cmd_vel_topic)"/>
+
+        <!-- 1 Hz: faster replanning flipped the path left/right on every costmap or SLAM correction -->
+        <param name="planner_frequency" value="1.0"/>
+        <!-- 10 Hz: at 20 Hz DWA's first velocity window (acc_lim / freq) moved less than one costmap
+             cell, all candidates scored the same and the robot would not start -->
+        <param name="controller_frequency" value="10.0"/>
+        <!-- plan to the nearest reachable point within 0.3 m if the goal sits in inflation -->
+        <param name="NavfnROS/default_tolerance" value="0.3"/>
+        <param name="xy_goal_tolerance" value="0.3"/>
+        <param name="yaw_goal_tolerance" value="0.15"/>
+
+        <param name="recovery_behavior_enabled" value="true"/>
+        <param name="clearing_rotation_allowed" value="false"/>
+        <!-- longer than a 180 deg in-place turn (~10 s), which move_base would otherwise call oscillation -->
+        <param name="oscillation_timeout" value="15.0"/>
+        <param name="oscillation_distance" value="0.15"/>
+        <param name="max_planning_retries" value="3"/>
+    </node>
+</launch>
