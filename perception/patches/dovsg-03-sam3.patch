@@ -1,0 +1,378 @@
+diff --git a/dovsg/memory/ram_groundingdino_sam2_clip_semantic_memory.py b/dovsg/memory/ram_groundingdino_sam2_clip_semantic_memory.py
+index a7ca3a2..b821a6a 100644
+--- a/dovsg/memory/ram_groundingdino_sam2_clip_semantic_memory.py
++++ b/dovsg/memory/ram_groundingdino_sam2_clip_semantic_memory.py
+@@ -8,7 +8,7 @@ from ram.models import ram
+ from ram import inference_ram
+ from dovsg.perception.models.mygroundingdinosam2 import MyGroundingDINOSAM2
+ from dovsg.perception.models.myclip import MyClip
+-from dovsg.utils.utils import ram_checkpoint_path, bert_base_uncased_path
++from dovsg.utils.utils import ram_checkpoint_path, bert_base_uncased_path, sam3_checkpoint_path
+ import warnings
+ warnings.filterwarnings('ignore')
+ from typing import Set, List
+@@ -22,46 +22,136 @@ class RamGroundingDinoSAM2ClipDataset():
+         text_threshold: float=0.25,
+         nms_threshold: float=0.5,
+         device: str="cuda",
+-        accumu_classes: bool=False
++        accumu_classes: bool=False,
++        use_ram_inference: bool=False,  # 🆕 RAM 인퍼런스 사용 여부
++        seg_model: str="sam2",  # "sam2": GroundingDINO + SAM2, "sam3": SAM3
+     ):
+         self.device = device
+         self.box_threshold = box_threshold
+         self.text_threshold = text_threshold
+         self.nms_threshold = nms_threshold
+         self.accumu_classes = accumu_classes
++        self.use_ram_inference = use_ram_inference
+ 
+-        # ### Initialize the GroundingDINO SAM2 model ###
+-        self.mygroundingdino_sam2 = MyGroundingDINOSAM2(
+-            box_threshold=self.box_threshold,
+-            text_threshold=self.text_threshold,
+-            device=self.device
+-        )
+-
++        if seg_model == "sam2":
++            # ### Initialize the GroundingDINO SAM2 model ###
++            self.mygroundingdino_sam2 = MyGroundingDINOSAM2(
++                box_threshold=self.box_threshold,
++                text_threshold=self.text_threshold,
++                device=self.device
++            )
++        elif seg_model == "sam3":
++            # sam3 패키지가 없는 환경에서도 sam2 모드가 동작하도록 여기서 import
++            from dovsg.perception.models.mysam3 import MySAM3
++            self.mygroundingdino_sam2 = MySAM3(
++                score_threshold=self.box_threshold,
++                nms_threshold=self.nms_threshold,
++                device=self.device,
++                sam3_checkpoint=sam3_checkpoint_path,
++            )
++        else:
++            raise ValueError(f"Unknown seg_model: {seg_model} (expected 'sam2' or 'sam3')")
+         self.myclip = MyClip(device=device)
+         
+         ### Initialize the RAM (tagging) model ###
+-        tagging_model = ram(
+-            pretrained=ram_checkpoint_path, 
+-            image_size=384, vit="swin_l", 
+-            text_encoder_type=bert_base_uncased_path
+-        )
+-        self.tagging_model = tagging_model.eval().to(self.device)
+-        
+-        # initialize Tag2Text
+-        self.tagging_transform = transforms.Compose([
+-            transforms.Resize((384, 384)),
+-            transforms.ToTensor(), 
+-            transforms.Normalize(mean=[0.485, 0.456, 0.406],
+-                         std=[0.229, 0.224, 0.225]),
+-        ])
++        if self.use_ram_inference:
++            print("🔥 Loading RAM model for image tagging...")
++            tagging_model = ram(
++                pretrained=ram_checkpoint_path, 
++                image_size=384, vit="swin_l", 
++                text_encoder_type=bert_base_uncased_path
++            )
++            self.tagging_model = tagging_model.eval().to(self.device)
++            
++            # initialize Tag2Text transform
++            self.tagging_transform = transforms.Compose([
++                transforms.Resize((384, 384)),
++                transforms.ToTensor(), 
++                transforms.Normalize(mean=[0.485, 0.456, 0.406],
++                             std=[0.229, 0.224, 0.225]),
++            ])
++            print("✅ RAM model loaded.")
++        else:
++            print("⏭️  Skipping RAM model loading (using whitelist only)")
++            self.tagging_model = None
++            self.tagging_transform = None
+ 
+         # Add "other item" to capture objects not in the tag2text captions. 
+         # Remove "xxx room", otherwise it will simply include the entire image
+         # Also hide "wall" and "floor" for now...
+         self.global_classes = set(classes)
+ 
+-        self.add_classes = ["handle", 'Bottled Coke', 'Canned Beer', 'apple', 'potato', 'green toy', 'blue bottle', 'green container', 'blue and grey umbrella', 'blue toy', 'pen', 'orange', 'eggplant', 'yellow bottle', 'corn', 'chili pepper', 'small scissors', 'keys', 'green container', 'cabinet', 'long table', 'big table', 'plate']
++        # ===== Whitelist Mode: 특정 카테고리만 사용 =====
++        # True: whitelist만 사용, False: 기존 방식 (remove_classes 제거)
++        self.use_whitelist = True
++        
++        # 허용할 카테고리 목록 (ram_tag_list.txt에 있는 태그만 사용 가능)
++        self.allowed_classes = [
++            # "yellow baseball",
++            # "computer chair",
++            # "yellow banana",
++            # "red cup",
++            # # "drawer",
++            # # "blue",  # "plastic chair"는 없어서 일반 "chair" 사용
++            # # "chair",
++            # "green box",
++            # "red can",
++            # "sitting table",
++            # "wood cabinet",
++            # # "laptop",
++            # "fire extinguisher",
++            # "delivery box",
++
++            # "wooden delivery box",
++            # "curtain",
++            # "silver door",
++            # "ivory door",
++            # "elevator",
++            # 추가하고 싶은 카테고리는 여기에 추가
++            # 예: "laptop", "bottle", "book", "keyboard", "mouse", ...
++            "chair",
++            "table",
++            "sofa",
++            # "television",
++            "cabinet",
++            "sink",
++            "robot",
++            "person",
++            # "microwave",
++            # "electric rice cooker",
++            "laptop",
++            "refrigerator",
++            # "cushion",
++            # "box",  # 2026-10-13 제외: 서로 다른 물체(테이블 위 검은 물체 / 소파 옆 파란 박스)가 'box' 로 묶여 가짜 MOVE 생성
++            # "blue box",  # 소파 옆 파란 이사용 박스
++            # "shoes",
++            # "frying pan",
++            "power strip",
++            "air conditioner",
++            # "cup",
++            # "bowl",
++            # "towel",
++            "white towel",  # 수건 정리 (online --task towel): find_towels_sam3.py 와 같은 프롬프트 = grasp 서버 SAM3 프롬프트
++            # "backpack",
++            # "glass cup", 
++            # "yellow baseball",
++            "baseball glove",
++            # "tomato can",
++            # 신라면 컵라면. 'cup ramen' 은 SAM3 점수 0.2~0.4 로 자주 놓침 (2026-10-13 프레임 시험:
++            # 'red instant noodle cup' 0.66~0.87, 다른 물체 <= 0.34). task 이름 = grasp 서버 SAM3 프롬프트로도 쓰임
++            # "red instant noodle cup",
++            "remote control",
++            # "tissue box",
++            # "cracker box",
++            # "milk carton",
++            "pink box",
++            "red cup",
++
+ 
++        ]
++        
++        # 기존 방식을 위한 설정 (use_whitelist=False일 때만 사용)
++        self.add_classes = ["figure", "box", "fire extinguisher", "drawer", "blanket", "laptop", "ball", "stool", "chair", "banana", "toy"]
+         self.remove_classes = [
+             "room", "kitchen", "office", "house", "home", "building", "corner",
+             "shadow", "carpet", "photo", "shade", "stall", "space", "aquarium", 
+@@ -69,11 +159,9 @@ class RamGroundingDinoSAM2ClipDataset():
+             "bureau", "modern", "salon", "doorway", "wall lamp", "wood floor",
+             "floor", "ladder", "sink", "counter top", "door", "screen door", "hardwood",
+             "shower curtain", "curtain", "slide", "peak", "closet",
+-            "man", "woman", "child", "boy", "girl", "person", "human", "drawer",
+-            "food", "vegetable", "fruit"
++            "man", "woman", "child", "boy", "girl", "person", "human", "yellow",
++            "food", "vegetable", "fruit", "corridor", "equipment", "tile", "ceiling", "wall"
+         ]
+-        # self.bg_classes = ["wall", "floor", "ceiling"]
+-        # self.add_classes += self.bg_classes
+ 
+ 
+     def get_classes_colors(self, classes):
+@@ -90,16 +178,29 @@ class RamGroundingDinoSAM2ClipDataset():
+         return class_colors
+ 
+     def semantic_process(self, image: np.ndarray):
++        # image_pil 항상 생성 (return에서 필요)
+         image_pil = Image.fromarray(image)
+-        raw_image = image_pil.resize((384, 384))
+-        raw_image = self.tagging_transform(raw_image).unsqueeze(0).to(self.device)
+-        text_prompt = inference_ram(raw_image , self.tagging_model)[0].replace(' | ', '.')
+-        classes = self.process_tag_classes(text_prompt=text_prompt)
+-        self.global_classes.update(classes)
+         
+-        if self.accumu_classes:
+-            # Use all the classes that have been seen so far
+-            classes = list(self.global_classes)
++        if self.use_ram_inference:
++            # RAM 인퍼런스 사용 (기존 방식)
++            raw_image = image_pil.resize((384, 384))
++            raw_image = self.tagging_transform(raw_image).unsqueeze(0).to(self.device)
++            text_prompt = inference_ram(raw_image , self.tagging_model)[0].replace(' | ', '.')
++            classes = self.process_tag_classes(text_prompt=text_prompt)
++            self.global_classes.update(classes)
++            
++            if self.accumu_classes:
++                # Use all the classes that have been seen so far
++                classes = list(self.global_classes)
++        else:
++            # RAM 인퍼런스 스킵 - whitelist만 사용
++            if self.use_whitelist:
++                classes = self.allowed_classes.copy()
++            else:
++                # whitelist도 없으면 add_classes 사용
++                classes = self.add_classes.copy()
++            
++            self.global_classes.update(classes)
+ 
+         # ### Segment Anything Model 2###
+         detections = self.mygroundingdino_sam2.run(
+@@ -204,17 +305,34 @@ class RamGroundingDinoSAM2ClipDataset():
+         return image_feats, text_feats
+     
+ 
+-    def process_tag_classes(self, text_prompt:str) -> list[str]:
++    def process_tag_classes(self, text_prompt:str) -> List[str]:
+         '''Convert a text prompt from Tag2Text to a list of classes. '''
+         classes = text_prompt.split('.')
+         classes = [obj_class.strip() for obj_class in classes]
+         classes = [obj_class for obj_class in classes if obj_class != '']
+-        for c in self.remove_classes:
+-            classes = [obj_class for obj_class in classes if c not in obj_class.lower()]
+-        for c in self.add_classes:
+-            if c not in classes:
+-                classes.append(c)
+-        return classes
++        
++        if self.use_whitelist:
++            # Whitelist 모드: allowed_classes에 있는 것만 허용
++            filtered_classes = []
++            for obj_class in classes:
++                if obj_class.lower() in [c.lower() for c in self.allowed_classes]:
++                    filtered_classes.append(obj_class)
++            
++            # allowed_classes에 있지만 RAM이 감지하지 못한 경우에도 추가
++            # (항상 특정 객체를 찾도록 강제)
++            for allowed_class in self.allowed_classes:
++                if allowed_class not in filtered_classes:
++                    filtered_classes.append(allowed_class)
++            
++            return filtered_classes
++        else:
++            # 기존 방식: remove_classes 제거 + add_classes 추가
++            for c in self.remove_classes:
++                classes = [obj_class for obj_class in classes if c not in obj_class.lower()]
++            for c in self.add_classes:
++                if c not in classes:
++                    classes.append(c)
++            return classes
+         
+ 
+         
+diff --git a/dovsg/perception/models/mygroundingdinosam2.py b/dovsg/perception/models/mygroundingdinosam2.py
+index 483df7e..eb5d1b0 100644
+--- a/dovsg/perception/models/mygroundingdinosam2.py
++++ b/dovsg/perception/models/mygroundingdinosam2.py
+@@ -10,14 +10,14 @@ import torch
+ import numpy as np
+ import supervision as sv
+ from supervision.draw.color import Color, ColorPalette
+-from typing import Union
++from typing import Union, List
+ import dataclasses
+ 
+ class MyGroundingDINOSAM2():
+     def __init__(
+         self,
+         box_threshold=0.3,
+-        text_threshold=0.3,
++        text_threshold=0.4,
+         nms_threshold=0.5,
+         device="cuda"
+     ): 
+@@ -92,7 +92,7 @@ class MyGroundingDINOSAM2():
+             result_masks.append(masks[index].astype(bool))
+         return np.array(result_masks)
+ 
+-    def process_tag_classes(self, text_prompt:str) -> list[str]:
++    def process_tag_classes(self, text_prompt:str) -> List[str]:
+         '''Convert a text prompt from Tag2Text to a list of classes. '''
+         classes = text_prompt.split('.')
+         classes = [obj_class.strip() for obj_class in classes]
+@@ -108,48 +108,64 @@ class MyGroundingDINOSAM2():
+         self,
+         image: np.ndarray, 
+         detections: sv.Detections, 
+-        classes: list[str], 
+-        color: Union[Color, ColorPalette] = ColorPalette.default(),
++        classes: List[str], 
++        # 💡 ColorPalette 클래스가 아닌, 인스턴스를 기본값으로 설정
++        color: Union[Color, ColorPalette] = ColorPalette.DEFAULT,
+         instance_random_color: bool = False,
+         draw_bbox: bool = True,
+     ) -> np.ndarray:
+         '''
+         Annotate the image with the detection results. 
+-        This is fast but of the same resolution of the input image, thus can be blurry. 
+         '''
+-        # annotate image with detections
+         box_annotator = sv.BoxAnnotator(
+-            color = color,
++            color=color
++        )
++        label_annotator = sv.LabelAnnotator(
++            color=color,
+             text_scale=0.3,
+             text_thickness=1,
+-            text_padding=2,
++            text_padding=2
+         )
+         mask_annotator = sv.MaskAnnotator(
+-            color = color
++            color=color
+         )
+ 
++        labels = [] # labels 리스트를 미리 초기화
+         if hasattr(detections, 'confidence') and hasattr(detections, 'class_id'):
+             confidences = detections.confidence
+             class_ids = detections.class_id
+-            if confidences is not None:
++            if confidences is not None and class_ids is not None:
+                 labels = [
+                     f"{classes[class_id]} {confidence:0.2f}"
+                     for confidence, class_id in zip(confidences, class_ids)
+                 ]
+-            else:
++            elif class_ids is not None:
+                 labels = [f"{classes[class_id]}" for class_id in class_ids]
+         else:
+             print("Detections object does not have 'confidence' or 'class_id' attributes or one of them is missing.")
+ 
+         
+         if instance_random_color:
+-            # generate random colors for each segmentation
+-            # First create a shallow copy of the input detections
+             detections = dataclasses.replace(detections)
+             detections.class_id = np.arange(len(detections))
+-            
+-        annotated_image = mask_annotator.annotate(scene=image.copy(), detections=detections)
++        
++        # 💡 1. 원본 이미지를 한 번만 복사하여 시작
++        annotated_image = image.copy()
++        
++        # 💡 2. 마스크를 그림
++        annotated_image = mask_annotator.annotate(scene=annotated_image, detections=detections)
+         
+         if draw_bbox:
+-            annotated_image = box_annotator.annotate(scene=annotated_image, detections=detections, labels=labels)
+-        return annotated_image, labels
++            # 💡 3. 마스크가 그려진 이미지 위에 박스를 그림
++            annotated_image = box_annotator.annotate(
++                scene=annotated_image, 
++                detections=detections
++            )
++            # 💡 4. 박스가 그려진 이미지 위에 텍스트를 그림
++            annotated_image = label_annotator.annotate(
++                scene=annotated_image, 
++                detections=detections, 
++                labels=labels
++            )
++            
++        return annotated_image, labels
+\ No newline at end of file
