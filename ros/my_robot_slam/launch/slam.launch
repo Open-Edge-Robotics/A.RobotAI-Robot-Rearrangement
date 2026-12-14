@@ -12,5 +12,33 @@
         <rosparam command="load" file="$(find my_robot_slam)/config/slam_toolbox_params.yaml"/>
     </node>
 
+    <!-- Body IMU yaw rate -> /imu/base. tracer_base_node integrates odom yaw from it instead of the
+         wheels (wheel yaw reads ~10% low). Published only after bias estimation and a check against
+         the wheel turn ratio; falls back to the wheels otherwise.
+           imu_source:=xsens   base-mounted Xsens /imu/data (default)
+           imu_source:=camera  D435i /camera/imu (stops while the arm moves) -->
+    <arg name="use_imu_yaw" default="true"/>
+    <arg name="imu_source" default="xsens"/>
+    <arg name="xsens_port" default="/dev/xsens"/>
+    <!-- base_link -> imu_link: x y z [m] yaw pitch roll [rad] -->
+    <arg name="imu_tf" default="0 0 0.20 0 0 0"/>
+    <group if="$(eval imu_source == 'xsens')">
+        <include file="$(find xsens_imu)/launch/xsens_imu.launch">
+            <arg name="port" value="$(arg xsens_port)"/>
+            <arg name="frame_id" value="imu_link"/>
+            <arg name="configure" value="false"/>
+        </include>
+        <node pkg="tf2_ros" type="static_transform_publisher" name="base_to_imu_broadcaster"
+              args="$(arg imu_tf) base_link imu_link"/>
+        <!-- compares gravity-based roll/pitch with the TF above (log only) -->
+        <node pkg="my_robot_slam" type="imu_mount_check.py" name="imu_mount_check" output="screen"/>
+    </group>
+    <node if="$(arg use_imu_yaw)" pkg="my_robot_slam" type="camera_imu_to_base.py" name="camera_imu_to_base" output="screen">
+        <param name="imu_topic" value="/imu/data" if="$(eval imu_source == 'xsens')"/>
+        <param name="imu_topic" value="/camera/imu" if="$(eval imu_source == 'camera')"/>
+        <!-- MTi-320 gyro noise 0.007 deg/s/rtHz -> ~1e-5 at 50 Hz (D435i ~4e-4) -->
+        <param name="gyro_cov" value="1e-5" if="$(eval imu_source == 'xsens')"/>
+    </node>
+
     <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz" args="-d $(find my_robot_slam)/rviz/slam_config.rviz"/>
 </launch>
