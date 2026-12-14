@@ -1,0 +1,88 @@
+<launch>
+    <!-- Sensors: RealSense D435i, Velodyne VLP-16 and the laser scans derived from it. -->
+
+    <!-- The camera rides on the arm, so its TF normally comes from the manipulator stack.
+         For a fixed mount, set publish_camera_tf:=true and give base_link -> camera_link. -->
+    <arg name="publish_camera_tf" default="false"/>
+    <arg name="camera_tf" default="0.20 0 0.90 0 0 0"/>
+
+    <!-- Point cloud off in the driver: realsense-ros 2.3.2 computes it every frame even without
+         subscribers and stalls the frame thread (color 30 -> 8 Hz). 15 fps with explicit sizes,
+         otherwise 2.3.2 falls back to the default 30 fps profile. -->
+    <include file="$(find realsense2_camera)/launch/rs_camera.launch">
+        <arg name="align_depth"       value="true"/>
+        <arg name="enable_pointcloud" value="false"/>
+        <arg name="color_width"       value="1280"/>
+        <arg name="color_height"      value="720"/>
+        <arg name="color_fps"         value="15"/>
+        <arg name="depth_width"       value="848"/>
+        <arg name="depth_height"      value="480"/>
+        <arg name="depth_fps"         value="15"/>
+        <arg name="tf_prefix"         value="camera"/>
+        <arg name="enable_gyro"       value="true"/>
+        <arg name="enable_accel"      value="true"/>
+        <arg name="unite_imu_method"  value="linear_interpolation"/>
+        <arg name="gyro_fps"          value="200"/>
+        <arg name="accel_fps"         value="100"/>
+    </include>
+    <node if="$(arg publish_camera_tf)" pkg="tf2_ros" type="static_transform_publisher"
+          name="base_to_camera_broadcaster" args="$(arg camera_tf) base_link camera_link"/>
+
+    <!-- Velodyne VLP-16 -->
+    <node pkg="nodelet" type="nodelet" name="velodyne_nodelet_manager" args="manager" output="screen"/>
+    <node pkg="nodelet" type="nodelet" name="velodyne_driver_nodelet"
+          args="load velodyne_driver/DriverNodelet velodyne_nodelet_manager">
+        <param name="model" value="VLP16"/>
+        <param name="frame_id" value="velodyne"/>
+        <param name="rpm" value="600.0"/>
+    </node>
+    <node pkg="nodelet" type="nodelet" name="velodyne_cloud_nodelet"
+          args="load velodyne_pointcloud/TransformNodelet velodyne_nodelet_manager">
+        <param name="model" value="VLP16"/>
+        <param name="calibration" value="$(find velodyne_pointcloud)/params/VLP16db.yaml"/>
+        <param name="max_range" value="50.0"/>
+        <param name="min_range" value="0.4"/>
+    </node>
+    <node pkg="tf2_ros" type="static_transform_publisher" name="base_to_velodyne_broadcaster"
+          args="0.55 0 0.18 0 0 0 base_link velodyne"/>
+
+    <!-- 360 deg scan for SLAM -->
+    <node pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node" name="pointcloud_to_laserscan_full">
+        <remap from="cloud_in" to="/velodyne_points"/>
+        <remap from="scan" to="/scan_full"/>
+        <rosparam>
+            target_frame: base_link
+            transform_tolerance: 0.05
+            min_height: 0.15
+            max_height: 1.5
+            range_min: 0.5
+            range_max: 30.0
+            angle_min: -3.1415926
+            angle_max:  3.1415926
+            angle_increment: 0.00872664626
+            scan_time: 0.1
+            use_inf: true
+            inf_epsilon: 1.0
+        </rosparam>
+    </node>
+
+    <!-- front 180 deg scan for the costmaps -->
+    <node pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node" name="pointcloud_to_laserscan_front">
+        <remap from="cloud_in" to="/velodyne_points"/>
+        <remap from="scan" to="/scan"/>
+        <rosparam>
+            target_frame: base_link
+            transform_tolerance: 0.05
+            min_height: 0.15
+            max_height: 1.0
+            range_min: 0.5
+            range_max: 15.0
+            angle_min: -1.5708
+            angle_max:  1.5708
+            angle_increment: 0.00872664626
+            scan_time: 0.1
+            use_inf: true
+            inf_epsilon: 1.0
+        </rosparam>
+    </node>
+</launch>
