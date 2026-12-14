@@ -15,5 +15,6 @@ cp -r ../overlay/. .
 | `dovsg-01-build-compat.patch` | ACE build without a conda OpenCV; Python 3.8 typing in navigation |
 | `dovsg-02-paths.patch` | checkpoint / data roots from `DOVSG_MACHINE`, `DOVSG_CHECKPOINT_DIR`, `DOVSG_RECORDER_DIR` |
 | `dovsg-03-sam3.patch` | SAM 3 as the segmentation backend (`overlay/dovsg/perception/models/mysam3.py`) |
+| `dovsg-04-instances.patch` | instance merging and filtering for the 3D scene graph |
 
 Environment: `setup/envs/dov.yml`, `setup/envs/dovsg_activate.sh`.
