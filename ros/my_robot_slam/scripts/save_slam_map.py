@@ -2,7 +2,7 @@
 """slam_toolbox 매핑 결과 저장 (localization 모드에서 다시 불러올 수 있는 형식 + 보기용 이미지).
 
 매핑 중(slam.launch slam_mode:=mapping)에 다른 터미널에서 실행:
-    rosrun my_robot_slam save_slam_map.py _name:=konjiam_1123
+    rosrun my_robot_slam save_slam_map.py _name:=room1
 결과 (기본 디렉터리 $SLAM_DATA_ROOT/maps — thor_env.bash 가 설정: 외장 SSD 가 있으면 SSD, 없으면 /slam_map_data/maps):
     <name>.posegraph / <name>.data   : slam_toolbox serialize_map → localization 모드의 map_file 로 사용
     <name>.pgm / <name>.yaml         : map_server map_saver → 확인용 (map_server 로 띄울 수도 있음)

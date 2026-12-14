@@ -31,6 +31,8 @@
   <exec_depend>dwa_local_planner</exec_depend>
   <exec_depend>pursuit_local_planner</exec_depend>
   <exec_depend>explore_lite</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>message_filters</exec_depend>
   <exec_depend>actionlib</exec_depend>
   <exec_depend>move_base_msgs</exec_depend>
 </package>
