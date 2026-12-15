@@ -31,4 +31,4 @@ docs/         architecture, running, results
 - Ubuntu 24.04, JetPack 7.1, CUDA 13
 - ROS 1 Noetic via RoboStack (conda)
 
-See [docs/running.md](docs/running.md) to run a tidy-up session.
+See [docs/running.md](docs/running.md) to run a tidy-up session and [docs/results.md](docs/results.md) for results.
