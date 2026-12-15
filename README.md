@@ -10,6 +10,9 @@ builds a 3D scene graph, detects what changed, and plans tasks to restore the sc
 3. **Change detection** – re-scan after the scene is modified; diff against the graph
 4. **Task planning** – changed objects → navigation / restore tasks
 
+This repository covers mobile base, SLAM, navigation and perception.
+Arm manipulation (grasping and placing) and camera calibration are not included.
+
 ## Hardware
 
 - AgileX Tracer mobile base (CAN)
@@ -32,3 +35,10 @@ docs/         architecture, running, results
 - ROS 1 Noetic via RoboStack (conda)
 
 See [docs/running.md](docs/running.md) to run a tidy-up session and [docs/results.md](docs/results.md) for results.
+
+## Built on
+
+[DovSG](https://github.com/BJHYZJ/DovSG), [SAM 3](https://github.com/facebookresearch/sam3),
+[slam_toolbox](https://github.com/SteveMacenski/slam_toolbox), [m-explore](https://github.com/hrnr/m-explore),
+[tracer_ros](https://github.com/agilexrobotics/tracer_ros), [RoboStack](https://robostack.github.io).
+Upstream versions are pinned in `third_party/upstream.repos`.
