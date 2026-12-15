@@ -23,10 +23,12 @@ setup/        environment setup for Jetson Thor
 third_party/  upstream repos and patches
 ros/          ROS 1 (Noetic) packages: SLAM, navigation, drivers
 perception/   DovSG patches and additions: scene graph, change detection, edge/device nodes
-docs/         architecture and usage
+docs/         architecture, running, results
 ```
 
 ## Requirements
 
 - Ubuntu 24.04, JetPack 7.1, CUDA 13
 - ROS 1 Noetic via RoboStack (conda)
+
+See [docs/running.md](docs/running.md) to run a tidy-up session.
